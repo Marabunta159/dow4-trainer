@@ -3,7 +3,7 @@
 Single-player trainer for **Warhammer 40,000: Dawn of War IV** (campaign and skirmish).
 GUI in English and German, numpad hotkeys, connects to the running game automatically.
 
-![Screenshot](docs/screenshot.png)
+![Screenshot](docs/screenshot-v1.0.1.png)
 
 *Deutsche Beschreibung weiter unten.*
 
