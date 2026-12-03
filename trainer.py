@@ -6,7 +6,6 @@ classes, methods and fields by name at runtime.
 """
 import ctypes
 import json
-import locale
 import os
 import queue
 import sys
@@ -22,6 +21,9 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFrame, 
                                QLabel, QMainWindow, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
 VERSION = "1.2.0"
+GITHUB_USER = "Marabunta159"
+CTRL_W, CTRL_H = 110, 28   # uniform size of buttons, spin boxes and the language box
+WIN_W = 860
 REPO = "Marabunta159/dow4-trainer"
 REPO_URL = f"https://github.com/{REPO}"
 GAME_EXE = "DawnOfWar4.exe"
@@ -122,11 +124,11 @@ QLabel#sub { color: #8b9099; }
 QLabel#status { padding: 6px 10px; border-radius: 4px; background: #22262b; }
 QLabel#hk { color: #e8c170; font-family: Consolas; }
 QFrame#sep { background: #2c3036; max-height: 1px; }
-QPushButton { background: #2a2f36; border: 1px solid #3a4049; border-radius: 4px; padding: 3px 10px; min-width: 64px; }
+QPushButton { background: #2a2f36; border: 1px solid #3a4049; border-radius: 4px; padding: 0 8px; }
 QPushButton:hover { background: #343a42; }
 QPushButton[on="true"] { background: #2f6b3a; border-color: #3f8a4c; color: #fff; }
 QPushButton:disabled { color: #555; background: #1d2024; }
-QSpinBox, QDoubleSpinBox, QComboBox { background: #0f1113; border: 1px solid #3a4049; border-radius: 3px; padding: 2px 4px; min-width: 80px; }
+QSpinBox, QDoubleSpinBox, QComboBox { background: #0f1113; border: 1px solid #3a4049; border-radius: 3px; padding: 0 4px; }
 """
 
 user32 = ctypes.windll.user32
@@ -137,10 +139,7 @@ def key_down(vk):
 
 
 def default_lang():
-    try:
-        return "de" if (locale.getlocale()[0] or "").lower().startswith(("de", "german")) else "en"
-    except Exception:
-        return "en"
+    return "en"
 
 
 # ---------------------------------------------------------------- game connection
@@ -239,7 +238,7 @@ class Trainer(QMainWindow):
         self.setWindowTitle(f"Dawn of War IV Trainer {VERSION}")
         self.setStyleSheet(STYLE)
         self.values = self.load_settings()
-        self.lang = self.values.get("lang") if self.values.get("lang") in TEXT else default_lang()
+        self.lang = self.values.get("language") if self.values.get("language") in TEXT else default_lang()
         self.on = {o[0]: False for o in OPTIONS}
         self.rows = {}
         self.hotkeys_enabled = True
@@ -248,13 +247,15 @@ class Trainer(QMainWindow):
 
         root = QWidget()
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(16, 14, 16, 12)
+        lay.setContentsMargins(16, 16, 16, 16)
+        lay.setSpacing(10)
         head = QHBoxLayout()
         title = QLabel("DAWN OF WAR IV  ·  TRAINER")
         title.setObjectName("title")
         head.addWidget(title, 1)
         self.lang_label = QLabel()
         self.lang_box = QComboBox()
+        self.lang_box.setFixedSize(CTRL_W, CTRL_H)
         self.lang_box.addItem("Deutsch", "de")
         self.lang_box.addItem("English", "en")
         self.lang_box.setCurrentIndex(0 if self.lang == "de" else 1)
@@ -272,7 +273,9 @@ class Trainer(QMainWindow):
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(5)
+        grid.setVerticalSpacing(6)
+        grid.setColumnMinimumWidth(0, 90)
+        grid.setColumnStretch(1, 1)
         r = 0
         for i, opt in enumerate(OPTIONS):
             key, hk, ctrl, kind = opt[:4]
@@ -294,12 +297,14 @@ class Trainer(QMainWindow):
                     spin.setDecimals(dec)
                     spin.setSingleStep(0.5 if dec == 1 else 0.1)
                 else:
-                    spin.setSingleStep(1000)
+                    spin.setSingleStep(1000 if hi >= 999999 else 10)
                 spin.setRange(lo, hi)
                 spin.setValue(self.values.get(key, default))
+                spin.setFixedSize(CTRL_W, CTRL_H)
                 spin.valueChanged.connect(lambda v, k=key: self.value_changed(k))
                 grid.addWidget(spin, r, 2)
             btn = QPushButton()
+            btn.setFixedSize(CTRL_W, CTRL_H)
             btn.clicked.connect(lambda _=False, k=key: self.trigger(k))
             grid.addWidget(btn, r, 3)
             self.rows[key] = (opt, spin, btn, hkl, name)
@@ -310,20 +315,23 @@ class Trainer(QMainWindow):
         self.note = QLabel("")
         self.note.setObjectName("sub")
         self.off_btn = QPushButton()
+        self.off_btn.setFixedSize(CTRL_W, CTRL_H)
         self.off_btn.clicked.connect(self.all_off)
         self.link_label = QLabel()
         self.link_label.setOpenExternalLinks(True)
         self.update_label = QLabel()
         self.update_label.setOpenExternalLinks(True)
         self.update_info = None
+        foot.setSpacing(12)
+        foot.addWidget(self.link_label)
         foot.addWidget(self.note, 1)
         foot.addWidget(self.update_label)
-        foot.addWidget(self.link_label)
         foot.addWidget(self.off_btn)
         lay.addLayout(foot)
         self.setCentralWidget(root)
         self.retranslate()
-        self.resize(660, 0)
+        self.setMinimumWidth(WIN_W)
+        self.resize(WIN_W, 0)
 
         self.bridge = Bridge()
         self.bridge.status.connect(self.on_status)
@@ -348,7 +356,7 @@ class Trainer(QMainWindow):
 
     def retranslate(self):
         self.lang_label.setText("Language")
-        self.link_label.setText(f'<a style="color:#8b9099" href="{REPO_URL}">GitHub · v{VERSION}</a>')
+        self.link_label.setText(f'<a style="color:#8b9099" href="{REPO_URL}">GitHub: {GITHUB_USER}</a>  <span style="color:#5a5f66">v{VERSION}</span>')
         if self.update_info:
             tag, url = self.update_info
             self.update_label.setText(f'<a style="color:#e8c170" href="{url}">{self.t("update").format(v=tag)}</a>')
@@ -370,7 +378,7 @@ class Trainer(QMainWindow):
 
     def save_settings(self):
         data = {k: row[1].value() for k, row in self.rows.items() if row[1]}
-        data["lang"] = self.lang
+        data["language"] = self.lang
         os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
         with open(SETTINGS, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
