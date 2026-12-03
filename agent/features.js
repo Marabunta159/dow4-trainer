@@ -7,8 +7,8 @@ const BL = 'KingArt.BattleLib.Public.dll', AC = 'Assembly-CSharp.dll', CR = 'Dow
 const S = { local: -100, rel: {}, res: {}, bps: null, rs: null, rsa: null, game: null, mp: false, gen: null,
             prods: new Set(), ticks: 0, lastTick: 0, viewDirty: false, log: [], missing: {} };
 const C = { god: false, ohk: false, dmgMult: 1, defMult: 1,
-            reqMult: 1, powMult: 1, aiReqMult: 1, aiPowMult: 1,
-            aiEmptyReq: false, aiEmptyPow: false, freezeReq: null, freezePow: null, freezeCp: null,
+            incomeMult: 1, aiIncomeMult: 1, aiEmpty: false,
+            lockReq: null, lockPow: null, lockCp: null,          // keep resource at least at this value
             instantBuild: false, instantProd: false, instantResearch: false, infPop: false, speed: 1 };
 const Q = [];                                   // one-shot actions, run on the simulation thread
 
@@ -54,24 +54,24 @@ Interceptor.attach(method(kTSM, 'Update', 0).ptr, { onEnter(a){
   const g = a[0].add(oTsmGame).readPointer();
   S.game = g;
   S.mp = !g.isNull() && g.add(oGameMP).readU8() !== 0;
-  if (!g.isNull()) { const gen = g.add(oGameGen).readS64().toString(); if (gen !== S.gen) { S.gen = gen; resetBattle(); } }
+  if (!g.isNull()) { const gen = g.add(oGameGen).readS64().toString(); if (gen !== S.gen) { if (S.gen !== null) resetBattle(); S.gen = gen; } }
   if (applySpeed) safe('speed', () => applySpeed(a[0]));
   if (refreshView) safe('view', refreshView);
 }});
 
 // ---------------------------------------------------------------- resources
 let setResource = (slot, type, value) => { if (S.res[slot]) setResRaw(S.res[slot], type, value); };
-feature('setReq,setPow,setCp,freezeReq,freezePow,freezeCp,aiEmptyReq,aiEmptyPow,reqMult,powMult,aiReqMult,aiPowMult', () => {
+feature('lockReq,lockPow,lockCp,aiEmpty,incomeMult,aiIncomeMult', () => {
   const kRS = klass(BL, 'KingArt.BattleLib.Resources.ResourceSystem');
   const rsSet = fn(method(kRS, 'SetResource', 4), 'void', ['pointer', 'int', 'int', 'int', 'float']);
   Interceptor.attach(method(kRS, 'GetResource', 2).ptr, { onEnter(a){ S.rs = a[0]; } });
   Interceptor.attach(method(kRS, 'GrantResource', 7).ptr, { onEnter(a){          // every income goes through here
     S.rs = a[0];
     const slot = a[1].toInt32(), type = a[2].toInt32(), reason = a[3].toInt32();
-    if (!active() || (type !== 0 && type !== 1) || reason === 4 /*Refund*/ || reason === 5 /*Cheat*/) return;
+    if (!active() || (type !== 0 && type !== 1 && type !== 6) || reason === 4 /*Refund*/ || reason === 5 /*Cheat*/) return;
     let m = 1;
-    if (slot === S.local) m = type === 0 ? C.reqMult : C.powMult;
-    else if (isEnemy(slot)) m = type === 0 ? C.aiReqMult : C.aiPowMult;
+    if (slot === S.local) m = C.incomeMult;
+    else if (isEnemy(slot) && type !== 6) m = C.aiIncomeMult;
     if (m !== 1) { const v = bits2f(a[4]); if (v > 0) a[4] = f2bits(v * m); }
   }});
   // view side (HUD) copy
@@ -176,13 +176,11 @@ Interceptor.attach(method(kSS, 'AdvanceState', 1).ptr, { onEnter(a){
   const me = S.res[S.local];
   if (me) {
     if (C.infPop) { const lim = getLim(me, 2); if (lim > 0 && getRes(me, 2) < lim) setResource(S.local, 2, lim); }
-    if (C.freezeReq !== null && getRes(me, 0) < C.freezeReq) setResource(S.local, 0, C.freezeReq);
-    if (C.freezePow !== null && getRes(me, 1) < C.freezePow) setResource(S.local, 1, C.freezePow);
-    if (C.freezeCp !== null && getRes(me, 6) < C.freezeCp) setResource(S.local, 6, C.freezeCp);   // CommandPoints
+    for (const [t, v] of [[0, C.lockReq], [1, C.lockPow], [6, C.lockCp]])        // 6 = CommandPoints
+      if (v !== null && getRes(me, t) < v) setResource(S.local, t, v);
   }
   for (const s in S.res) if (isEnemy(+s)) {
-    if (C.aiEmptyReq && getRes(S.res[s], 0) > 0) setResource(+s, 0, 0);
-    if (C.aiEmptyPow && getRes(S.res[s], 1) > 0) setResource(+s, 1, 0);
+    if (C.aiEmpty) for (const t of [0, 1]) if (getRes(S.res[s], t) > 0) setResource(+s, t, 0);
   }
   if (C.instantBuild && tickConstruction) safe('build', () => tickConstruction(a[0]));
   if (C.instantProd && tickProduction) safe('prod', tickProduction);

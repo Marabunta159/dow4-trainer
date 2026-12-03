@@ -10,19 +10,28 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 
 ## Features
 
-| Hotkey | Option | Hotkey | Option |
-|---|---|---|---|
-| Num 1 | God mode (own units and buildings) | Ctrl+Num 1 | Requisition never below *x* |
-| Num 2 | One-hit kills (enemies) | Ctrl+Num 2 | Power never below *x* |
-| Num 3 | Set requisition | Ctrl+Num 3 | Campaign map: set requisition |
-| Num 4 | Set power | Ctrl+Num 4 | Empty AI requisition |
-| Num 5 | Requisition income × *x* | Ctrl+Num 5 | Empty AI power |
-| Num 6 | Power income × *x* | Ctrl+Num 6 | AI requisition income × *x* |
-| Num 7 | Instant construction | Ctrl+Num 7 | AI power income × *x* |
-| Num 8 | Instant recruit & upgrades | Ctrl+Num 8 | Game speed × *x* |
-| Num 9 | Instant research | Num . | Damage multiplier × *x* |
-| Num 0 | Unlimited population | Num + | Defense multiplier × *x* |
-| Ctrl+Num 9 | Set command points | Ctrl+Num 0 | Command points never below *x* |
+| Hotkey | Option |
+|---|---|
+| **Resources** | |
+| Num 1 | Requisition – sets the value and keeps it (refilled when spent) |
+| Num 2 | Power – same |
+| Num 3 | Command points – same |
+| Num 4 | Income × *x* (requisition, power, command points) |
+| Num 5 | Unlimited population |
+| **Combat** | |
+| Num 6 | God mode (own units and buildings) |
+| Num 7 | One-hit kills (enemies) |
+| Num 8 | Damage × *x* |
+| Num 9 | Defense × *x* |
+| **Build & research** | |
+| Num 0 | Instant construction |
+| Num . | Instant recruit & upgrades |
+| Num + | Instant research |
+| **AI, game & campaign** | |
+| Ctrl+Num 1 | Empty AI resources |
+| Ctrl+Num 2 | AI income × *x* |
+| Ctrl+Num 3 | Game speed × *x* |
+| Ctrl+Num 4 | Campaign map requisition – sets the value and keeps it |
 
 `Ctrl+Shift+Home` turns all hotkeys on/off. The hotkeys do not block the keys for the game.
 
@@ -45,7 +54,7 @@ only the affected option is greyed out (the tooltip names what is missing).
 
 | Option | Hook point |
 |---|---|
-| Set / freeze / empty resources (incl. command points) | `ResourceSystem.SetResource` + `ResourceSystemActor.UpdateAll` (HUD refresh) |
+| Keep / empty resources (incl. command points) | `ResourceSystem.SetResource` + `ResourceSystemActor.UpdateAll` (HUD refresh) |
 | Income multipliers | `ResourceSystem.GrantResource` |
 | Unlimited population | `BattleSlotResources` population (free capacity kept at the limit) |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
@@ -60,6 +69,8 @@ Project layout:
 
 ```
 trainer.py          GUI, hotkeys, game connection
+DoW4-Trainer.spec   PyInstaller build (drops unused Qt parts)
+res/                spin box arrows
 agent/core.js       IL2CPP name resolver
 agent/features.js   the options
 tools/dump.py       dumps class layouts of the running game (for updates)
@@ -88,16 +99,16 @@ MIT – see [LICENSE](LICENSE).
 # Deutsch
 
 Trainer für **Warhammer 40,000: Dawn of War IV** im Einzelspieler (Kampagne und Gefechte).
-Oberfläche auf Deutsch und Englisch (Auswahl oben rechts), Hotkeys auf dem Ziffernblock,
+Oberfläche auf Englisch und Deutsch (Auswahl „Language“ oben rechts), Hotkeys auf dem Ziffernblock,
 verbindet sich automatisch mit dem laufenden Spiel.
 
 > **Nur Einzelspieler.** Sobald das Spiel eine Mehrspieler-Partie meldet, sind alle Optionen pausiert.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
-**Optionen:** Gottmodus, One-Hit-Kills, Anforderung/Energie setzen, Einkommens-Multiplikatoren,
-Sofort bauen / rekrutieren & aufrüsten / forschen, unbegrenzte Bevölkerung, Schadens- und
-Verteidigungsmultiplikator, Anforderung/Energie nie unter einem Wert, Kommandopunkte setzen oder nie unter einem Wert, Anforderung auf der
-Kampagnenkarte, KI-Ressourcen leeren oder deren Einkommen verändern, Spielgeschwindigkeit.
+**Optionen:** Anforderung, Energie und Kommandopunkte (aktivieren setzt den eingestellten Wert und hält ihn),
+Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills, Schaden ×, Verteidigung ×,
+sofort bauen / rekrutieren & aufrüsten / forschen, KI-Ressourcen leeren, KI-Einkommen ×,
+Spielgeschwindigkeit, Anforderung auf der Kampagnenkarte.
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1`
 schaltet alle Hotkeys an/aus.
 
