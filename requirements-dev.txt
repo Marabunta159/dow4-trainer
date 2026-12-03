@@ -1,0 +1,4 @@
+-r requirements.txt
+pyinstaller>=6.0
+capstone>=5.0
+pefile>=2023.2
