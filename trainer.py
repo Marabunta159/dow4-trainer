@@ -20,7 +20,7 @@ from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel,
                                QMainWindow, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 GITHUB_USER = "Marabunta159"
 REPO = f"{GITHUB_USER}/dow4-trainer"
 REPO_URL = f"https://github.com/{REPO}"
@@ -38,7 +38,7 @@ NUM["."], NUM["+"], NUM["-"] = 0x6E, 0x6B, 0x6D
 GROUPS = [
     ("grpRes", [
         # key,         hotkey, ctrl,  kind,    default, min, max, decimals, resource type
-        ("lockReq",    "1", False, "lock",  10000, 0, 999999, 0, 0),
+        ("lockReq",    "1", False, "lock",  10000, 0, 9999999, 0, 0),  # battle + campaign map
         ("lockPow",    "2", False, "lock",  5000, 0, 999999, 0, 1),
         ("lockCp",     "3", False, "lock",  50, 0, 9999, 0, 6),
         ("incomeMult", "4", False, "value", 3.0, 0.1, 100, 1),
@@ -60,7 +60,6 @@ GROUPS = [
         ("aiEmpty",      "1", True, "toggle"),
         ("aiIncomeMult", "2", True, "value", 0.5, 0.0, 100, 2),
         ("speed",        "3", True, "value", 2.0, 0.1, 10, 1),
-        ("campaignReq",  "4", True, "lock",  10000, 0, 9999999, 0, None),
     ]),
 ]
 OPTIONS = [o for _, opts in GROUPS for o in opts]
@@ -68,13 +67,12 @@ OPTIONS = [o for _, opts in GROUPS for o in opts]
 # ---------------------------------------------------------------- texts
 TEXT = {
     "de": {
-        "grpRes": "Ressourcen", "grpCombat": "Kampf", "grpBuild": "Bauen & Forschen", "grpWorld": "KI, Spiel & Kampagne",
+        "grpRes": "Ressourcen", "grpCombat": "Kampf", "grpBuild": "Bauen & Forschen", "grpWorld": "KI & Spiel",
         "lockReq": "Anforderung", "lockPow": "Energie", "lockCp": "Kommandopunkte",
         "incomeMult": "Einkommen ×", "infPop": "Unbegrenzte Bevölkerung",
         "god": "Gottmodus", "ohk": "One-Hit-Kills", "dmgMult": "Schaden ×", "defMult": "Verteidigung ×", "noCooldown": "Keine Abklingzeiten (Fähigkeiten & Strategeme)",
         "instantBuild": "Sofort bauen", "instantProd": "Sofort rekrutieren & aufrüsten", "instantResearch": "Sofort forschen",
         "aiEmpty": "KI-Ressourcen leeren", "aiIncomeMult": "KI-Einkommen ×", "speed": "Spielgeschwindigkeit ×",
-        "campaignReq": "Kampagnenkarte: Anforderung",
         "sub": "Einzelspieler  ·  Num = Ziffernblock  ·  Strg+Umschalt+Pos1: Hotkeys an/aus",
         "ctrl": "Strg+", "on": "AN", "off": "AUS", "alloff": "Alles aus",
         "update": "Update {v} verfügbar",
@@ -86,17 +84,15 @@ TEXT = {
         "idle": "Verbunden – wartet auf Mission oder Gefecht.",
         "campaign": "Kampagnenkarte: Anforderung {v}",
         "hkoffSuffix": "  ·  Hotkeys AUS", "hkon": "Hotkeys aktiv", "hkoff": "Hotkeys deaktiviert",
-        "campFail": "Kampagnenkarte nicht offen – Wert wird gesetzt, sobald sie offen ist",
         "missing": "In dieser Spielversion nicht verfügbar: ",
     },
     "en": {
-        "grpRes": "Resources", "grpCombat": "Combat", "grpBuild": "Build & research", "grpWorld": "AI, game & campaign",
+        "grpRes": "Resources", "grpCombat": "Combat", "grpBuild": "Build & research", "grpWorld": "AI & game",
         "lockReq": "Requisition", "lockPow": "Power", "lockCp": "Command points",
         "incomeMult": "Income ×", "infPop": "Unlimited population",
         "god": "God mode", "ohk": "One-hit kills", "dmgMult": "Damage ×", "defMult": "Defense ×", "noCooldown": "No cooldowns (abilities & stratagems)",
         "instantBuild": "Instant construction", "instantProd": "Instant recruit & upgrades", "instantResearch": "Instant research",
         "aiEmpty": "Empty AI resources", "aiIncomeMult": "AI income ×", "speed": "Game speed ×",
-        "campaignReq": "Campaign map: requisition",
         "sub": "Single player  ·  Num = numpad  ·  Ctrl+Shift+Home: hotkeys on/off",
         "ctrl": "Ctrl+", "on": "ON", "off": "OFF", "alloff": "All off",
         "update": "Update {v} available",
@@ -108,7 +104,6 @@ TEXT = {
         "idle": "Connected – waiting for a mission or skirmish.",
         "campaign": "Campaign map: requisition {v}",
         "hkoffSuffix": "  ·  Hotkeys OFF", "hkon": "Hotkeys enabled", "hkoff": "Hotkeys disabled",
-        "campFail": "Campaign map not open – the value is set as soon as it is",
         "missing": "Not available in this game version: ",
     },
 }
@@ -218,9 +213,9 @@ class GameLink(threading.Thread):
                     elif kind == "setres":
                         api.setres(msg[1], msg[2])
                     elif kind == "campaign":
-                        self.campaign_lock = msg[1]
-                        if msg[1] is not None and not api.setcampaignreq(msg[1]):
-                            self.bridge.status.emit({"state": "note", "note": "campFail"})
+                        self.campaign_lock = msg[1]   # applied whenever a campaign map is loaded
+                        if msg[1] is not None:
+                            api.setcampaignreq(msg[1])
                 st = api.status()
                 if self.campaign_lock is not None and st.get("campaignReq", self.campaign_lock) < self.campaign_lock:
                     api.setcampaignreq(self.campaign_lock)
@@ -398,9 +393,9 @@ class Trainer(QMainWindow):
         """Sends the current state of one option to the game."""
         opt, spin = self.rows[key][:2]
         on, kind = self.on[key], opt[3]
-        if key == "campaignReq":
+        if key == "lockReq":  # requisition also holds on the campaign map
             self.link.send("campaign", int(spin.value()) if on else None)
-        elif kind == "toggle":
+        if kind == "toggle":
             self.link.send("config", {key: on})
         elif kind == "value":
             self.link.send("config", {key: spin.value() if on else 1})

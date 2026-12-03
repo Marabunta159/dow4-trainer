@@ -15,7 +15,7 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 | Hotkey | Option |
 |---|---|
 | **Resources** | |
-| Num 1 | Requisition – sets the value and keeps it (refilled when spent) |
+| Num 1 | Requisition – sets the value and keeps it (refilled when spent), in battles and on the campaign map |
 | Num 2 | Power – same |
 | Num 3 | Command points – same |
 | Num 4 | Income × *x* (requisition, power, command points) |
@@ -30,11 +30,10 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 | Num 0 | Instant construction |
 | Num . | Instant recruit & upgrades (incl. wargear) |
 | Num + | Instant research |
-| **AI, game & campaign** | |
+| **AI & game** | |
 | Ctrl+Num 1 | Empty AI resources |
 | Ctrl+Num 2 | AI income × *x* |
 | Ctrl+Num 3 | Game speed × *x* |
-| Ctrl+Num 4 | Campaign map requisition – sets the value and keeps it |
 
 `Ctrl+Shift+Home` turns all hotkeys on/off. The hotkeys do not block the keys for the game.
 
@@ -66,7 +65,7 @@ only the affected option is greyed out (the tooltip names what is missing).
 | Instant recruit & upgrades | `ProductionProgressModel`, `UpgradeProgressModel` |
 | Instant construction | `StructureSystem` structure states (`PointsToAddNextTick`) |
 | Game speed | `TimeScaleManager` time scale table |
-| Campaign map requisition | `CrusadeGame` → `CrusadesPlayer.Requisition` |
+| Requisition on the campaign map | `CrusadeGame` → `CrusadesPlayer.Requisition` |
 | Multiplayer guard | `Game._isMultiplayerGame` |
 
 Project layout:
@@ -109,10 +108,10 @@ verbindet sich automatisch mit dem laufenden Spiel.
 > **Nur Einzelspieler.** Sobald das Spiel eine Mehrspieler-Partie meldet, sind alle Optionen pausiert.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
-**Optionen:** Anforderung, Energie und Kommandopunkte (aktivieren setzt den eingestellten Wert und hält ihn),
+**Optionen:** Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte (aktivieren setzt den eingestellten Wert und hält ihn),
 Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills, Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme),
 sofort bauen / rekrutieren & aufrüsten (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×,
-Spielgeschwindigkeit, Anforderung auf der Kampagnenkarte.
+Spielgeschwindigkeit.
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1`
 schaltet alle Hotkeys an/aus.
 
