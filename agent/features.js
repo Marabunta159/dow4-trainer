@@ -8,7 +8,7 @@ const S = { local: -100, rel: {}, res: {}, bps: null, rs: null, rsa: null, game:
             prods: new Set(), ticks: 0, lastTick: 0, viewDirty: false, log: [], missing: {} };
 const C = { god: false, ohk: false, dmgMult: 1, defMult: 1,
             reqMult: 1, powMult: 1, aiReqMult: 1, aiPowMult: 1,
-            aiEmptyReq: false, aiEmptyPow: false, freezeReq: null, freezePow: null,
+            aiEmptyReq: false, aiEmptyPow: false, freezeReq: null, freezePow: null, freezeCp: null,
             instantBuild: false, instantProd: false, instantResearch: false, infPop: false, speed: 1 };
 const Q = [];                                   // one-shot actions, run on the simulation thread
 
@@ -61,7 +61,7 @@ Interceptor.attach(method(kTSM, 'Update', 0).ptr, { onEnter(a){
 
 // ---------------------------------------------------------------- resources
 let setResource = (slot, type, value) => { if (S.res[slot]) setResRaw(S.res[slot], type, value); };
-feature('setReq,setPow,freezeReq,freezePow,aiEmptyReq,aiEmptyPow,reqMult,powMult,aiReqMult,aiPowMult', () => {
+feature('setReq,setPow,setCp,freezeReq,freezePow,freezeCp,aiEmptyReq,aiEmptyPow,reqMult,powMult,aiReqMult,aiPowMult', () => {
   const kRS = klass(BL, 'KingArt.BattleLib.Resources.ResourceSystem');
   const rsSet = fn(method(kRS, 'SetResource', 4), 'void', ['pointer', 'int', 'int', 'int', 'float']);
   Interceptor.attach(method(kRS, 'GetResource', 2).ptr, { onEnter(a){ S.rs = a[0]; } });
@@ -178,6 +178,7 @@ Interceptor.attach(method(kSS, 'AdvanceState', 1).ptr, { onEnter(a){
     if (C.infPop) { const lim = getLim(me, 2); if (lim > 0 && getRes(me, 2) < lim) setResource(S.local, 2, lim); }
     if (C.freezeReq !== null && getRes(me, 0) < C.freezeReq) setResource(S.local, 0, C.freezeReq);
     if (C.freezePow !== null && getRes(me, 1) < C.freezePow) setResource(S.local, 1, C.freezePow);
+    if (C.freezeCp !== null && getRes(me, 6) < C.freezeCp) setResource(S.local, 6, C.freezeCp);   // CommandPoints
   }
   for (const s in S.res) if (isEnemy(+s)) {
     if (C.aiEmptyReq && getRes(S.res[s], 0) > 0) setResource(+s, 0, 0);
@@ -221,7 +222,7 @@ rpc.exports = {
     const me = S.res[S.local];
     const o = { battle: !!me && active() && Date.now() - S.lastTick < 3000, mp: S.mp, local: S.local, ticks: S.ticks,
                 missing: S.missing, log: S.log.slice(-5) };
-    if (me) safe('status', () => { o.req = getRes(me, 0); o.pow = getRes(me, 1); o.popLim = getLim(me, 2); o.pop = o.popLim - getRes(me, 2); });
+    if (me) safe('status', () => { o.req = getRes(me, 0); o.pow = getRes(me, 1); o.cp = getRes(me, 6); o.popLim = getLim(me, 2); o.pop = o.popLim - getRes(me, 2); });
     const ch = safe('crusade status', crusadeHuman); if (ch) o.campaignReq = ch.add(crusade.oReq).readS32();
     return o;
   },

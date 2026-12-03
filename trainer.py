@@ -21,7 +21,7 @@ from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QLabel, QMainWindow, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 REPO = "Marabunta159/dow4-trainer"
 REPO_URL = f"https://github.com/{REPO}"
 GAME_EXE = "DawnOfWar4.exe"
@@ -53,6 +53,8 @@ OPTIONS = [
     ("aiReqMult",       "6", True,  "value-toggle", 0.5, 0.0, 100, 2),
     ("aiPowMult",       "7", True,  "value-toggle", 0.5, 0.0, 100, 2),
     ("speed",           "8", True,  "value-toggle", 2.0, 0.1, 10, 1),
+    ("setCp",           "9", True,  "action", 50, 0, 99999, 0),
+    ("freezeCp",        "0", True,  "value-toggle", 20, 0, 99999, 0),
 ]
 
 # ---------------------------------------------------------------- texts
@@ -69,6 +71,7 @@ TEXT = {
         "aiEmptyReq": "KI-Anforderung leeren", "aiEmptyPow": "KI-Energie leeren",
         "aiReqMult": "KI-Anforderungs-Einkommen ×", "aiPowMult": "KI-Energie-Einkommen ×",
         "speed": "Spielgeschwindigkeit ×",
+        "setCp": "Kommandopunkte setzen", "freezeCp": "Kommandopunkte nie unter",
         "sub": "Einzelspieler: Kampagne und Gefechte  ·  Num = Ziffernblock  ·  Strg+Umschalt+Pos1: Hotkeys an/aus",
         "ctrl": "Strg+", "set": "Setzen", "on": "AN", "off": "AUS", "alloff": "Alles aus",
         "update": "Update verfügbar: {v} – herunterladen",
@@ -76,7 +79,7 @@ TEXT = {
         "nogame": "Spiel nicht gefunden – starte Dawn of War IV, der Trainer verbindet sich automatisch.",
         "waiting": "Warte auf das Spiel …",
         "mp": "Mehrspieler erkannt – alle Optionen sind pausiert.",
-        "battle": "Mission/Gefecht aktiv  ·  Anforderung {req:.0f}  ·  Energie {pow:.0f}  ·  Bevölkerung {pop:.0f}/{popLim:.0f}",
+        "battle": "Mission/Gefecht aktiv  ·  Anforderung {req:.0f}  ·  Energie {pow:.0f}  ·  Kommandopunkte {cp:.0f}  ·  Bevölkerung {pop:.0f}/{popLim:.0f}",
         "idle": "Spiel verbunden – wartet auf Mission/Gefecht (Menü, Kampagnenkarte oder Pause).",
         "campaign": "  ·  Kampagnen-Anforderung {v}",
         "hkoffSuffix": "  ·  Hotkeys AUS", "hkon": "Hotkeys aktiv", "hkoff": "Hotkeys deaktiviert",
@@ -95,6 +98,7 @@ TEXT = {
         "aiEmptyReq": "Empty AI requisition", "aiEmptyPow": "Empty AI power",
         "aiReqMult": "AI requisition income ×", "aiPowMult": "AI power income ×",
         "speed": "Game speed ×",
+        "setCp": "Set command points", "freezeCp": "Command points never below",
         "sub": "Single player: campaign and skirmish  ·  Num = numpad  ·  Ctrl+Shift+Home: hotkeys on/off",
         "ctrl": "Ctrl+", "set": "Set", "on": "ON", "off": "OFF", "alloff": "All off",
         "update": "Update available: {v} – download",
@@ -102,7 +106,7 @@ TEXT = {
         "nogame": "Game not found – start Dawn of War IV, the trainer connects automatically.",
         "waiting": "Waiting for the game …",
         "mp": "Multiplayer detected – all options are paused.",
-        "battle": "Mission/skirmish running  ·  Requisition {req:.0f}  ·  Power {pow:.0f}  ·  Population {pop:.0f}/{popLim:.0f}",
+        "battle": "Mission/skirmish running  ·  Requisition {req:.0f}  ·  Power {pow:.0f}  ·  Command points {cp:.0f}  ·  Population {pop:.0f}/{popLim:.0f}",
         "idle": "Connected – waiting for a mission/skirmish (menu, campaign map or pause).",
         "campaign": "  ·  Campaign requisition {v}",
         "hkoffSuffix": "  ·  Hotkeys OFF", "hkon": "Hotkeys enabled", "hkoff": "Hotkeys disabled",
@@ -398,6 +402,8 @@ class Trainer(QMainWindow):
                 self.link.send("setres", 0, v)
             elif key == "setPow":
                 self.link.send("setres", 1, v)
+            elif key == "setCp":
+                self.link.send("setres", 6, v)
             elif key == "campaignReq":
                 self.link.send("campaign", int(v))
             self.flash(f"{self.t(key)}: {int(v)}")
@@ -453,7 +459,7 @@ class Trainer(QMainWindow):
         elif st.get("mp"):
             text, color = self.t("mp"), "#d9534f"
         elif st.get("battle"):
-            vals = {k: st.get(k, 0) or 0 for k in ("req", "pow", "pop", "popLim")}
+            vals = {k: st.get(k, 0) or 0 for k in ("req", "pow", "cp", "pop", "popLim")}
             text, color = self.t("battle").format(**vals), "#5cb85c"
         else:
             text, color = self.t("idle"), "#5bc0de"

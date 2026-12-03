@@ -22,6 +22,7 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 | Num 8 | Instant recruit & upgrades | Ctrl+Num 8 | Game speed × *x* |
 | Num 9 | Instant research | Num . | Damage multiplier × *x* |
 | Num 0 | Unlimited population | Num + | Defense multiplier × *x* |
+| Ctrl+Num 9 | Set command points | Ctrl+Num 0 | Command points never below *x* |
 
 `Ctrl+Shift+Home` turns all hotkeys on/off. The hotkeys do not block the keys for the game.
 
@@ -44,7 +45,7 @@ only the affected option is greyed out (the tooltip names what is missing).
 
 | Option | Hook point |
 |---|---|
-| Set / freeze / empty resources | `ResourceSystem.SetResource` + `ResourceSystemActor.UpdateAll` (HUD refresh) |
+| Set / freeze / empty resources (incl. command points) | `ResourceSystem.SetResource` + `ResourceSystemActor.UpdateAll` (HUD refresh) |
 | Income multipliers | `ResourceSystem.GrantResource` |
 | Unlimited population | `BattleSlotResources` population (free capacity kept at the limit) |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
@@ -95,7 +96,7 @@ verbindet sich automatisch mit dem laufenden Spiel.
 
 **Optionen:** Gottmodus, One-Hit-Kills, Anforderung/Energie setzen, Einkommens-Multiplikatoren,
 Sofort bauen / rekrutieren & aufrüsten / forschen, unbegrenzte Bevölkerung, Schadens- und
-Verteidigungsmultiplikator, Anforderung/Energie nie unter einem Wert, Anforderung auf der
+Verteidigungsmultiplikator, Anforderung/Energie nie unter einem Wert, Kommandopunkte setzen oder nie unter einem Wert, Anforderung auf der
 Kampagnenkarte, KI-Ressourcen leeren oder deren Einkommen verändern, Spielgeschwindigkeit.
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1`
 schaltet alle Hotkeys an/aus.
