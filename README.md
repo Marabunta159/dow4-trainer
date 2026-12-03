@@ -1,6 +1,6 @@
-# Dawn of War IV Trainer
+# Warhammer 40,000: Dawn of War IV Trainer
 
-Single-player trainer for **Warhammer 40,000: Dawn of War IV** (campaign and skirmish).
+Single-player cheat/trainer for **Warhammer 40,000: Dawn of War IV** (campaign and skirmish).
 GUI in English and German, numpad hotkeys, connects to the running game automatically.
 
 ![Screenshot](docs/screenshot-v1.0.1.png)
