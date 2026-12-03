@@ -1,27 +1,29 @@
-# Warhammer 40,000: Dawn of War IV Trainer
+# Warhammer 40,000: Dawn of War IV Trainer – 40K DoW4 Cheats
 
-Single-player cheat/trainer for **Warhammer 40,000: Dawn of War IV** (campaign and skirmish).
-GUI in English and German, numpad hotkeys, connects to the running game automatically.
+Free single-player **cheat / trainer** for **Warhammer 40,000: Dawn of War IV** (Warhammer 40k Dawn of War 4, DoW4, DoW IV)
+for the campaign and skirmish: unlimited requisition and power, god mode, one-hit kills, instant build, freeze enemies,
+reveal the map (no fog of war), fast capture and more. A tiny 400 KB Windows program with numpad hotkeys; it attaches to the
+running game automatically. GUI in English and German.
 
-![Screenshot](docs/screenshot-v1.0.1.png)
+![Dawn of War IV trainer window with all cheat options](docs/screenshot-v1.1.0.png)
 
-*Deutsche Beschreibung weiter unten.*
+**[⬇ Download the latest release](https://github.com/Marabunta159/dow4-trainer/releases/latest)** · *Deutsche Beschreibung weiter unten.*
 
 > **Single player only.** All options pause automatically as soon as the game reports a multiplayer match.
 > Use at your own risk; this project is not affiliated with or endorsed by the game's developers or publishers.
 
-## Features
+## Features / cheats
 
 | Hotkey | Option |
 |---|---|
 | **Resources** | |
-| Num 1 | Requisition – sets the value and keeps it (refilled when spent), in battles and on the campaign map |
-| Num 2 | Power – same |
+| Num 1 | Requisition – sets the value and keeps it (unlimited requisition), in battles and on the campaign map |
+| Num 2 | Power – same (unlimited power) |
 | Num 3 | Command points – same |
 | Num 4 | Income × *x* (requisition, power, command points) |
-| Num 5 | Unlimited population |
+| Num 5 | Unlimited population (no unit cap) |
 | **Combat** | |
-| Num 6 | God mode (own units and buildings) |
+| Num 6 | God mode (own units and buildings are invincible) |
 | Num 7 | One-hit kills (enemies) |
 | Num 8 | Damage × *x* |
 | Num 9 | Defense × *x* |
@@ -30,95 +32,106 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 | Num 0 | Instant construction |
 | Num . | Instant recruit & upgrades (incl. wargear) |
 | Num + | Instant research |
-| **AI & game** | |
+| **AI, map & game** | |
 | Ctrl+Num 1 | Empty AI resources |
 | Ctrl+Num 2 | AI income × *x* |
 | Ctrl+Num 3 | Game speed × *x* |
+| Ctrl+Num 4 | Freeze enemies (enemy units stop moving and shooting) |
+| Ctrl+Num 5 | Reveal map (no fog of war) |
+| Ctrl+Num 6 | Capture speed × *x* (capturing and neutralizing points) |
 
 `Ctrl+Shift+Home` turns all hotkeys on/off. The hotkeys do not block the keys for the game.
 
 ## Usage
 
-1. Download `DoW4-Trainer.exe` from the releases (or build it, see below).
-2. Start the game and the trainer in any order – the trainer attaches by itself.
+1. Download `DoW4-Trainer.exe` from the [releases](https://github.com/Marabunta159/dow4-trainer/releases/latest) (or build it, see below).
+2. Start the game and the trainer in any order – the trainer attaches by itself, also after a game restart.
 3. Toggle options in the window or with the hotkeys. Values (multipliers, amounts) are remembered.
 
 Option values and the chosen language are stored in `%APPDATA%\DoW4Trainer\settings.json`.
 
-On start the trainer asks the GitHub API once for the latest release of this repository and shows a download link in the window if a newer version exists. No other data is sent.
+On start the trainer asks the GitHub API once for the latest release of this repository and shows a download link in the
+window if a newer version exists. No other data is sent.
+
+The trainer loads a small DLL into the game process (that is how every trainer works). Some antivirus programs flag this
+behaviour; the complete source code is in this repository and can be built yourself.
 
 ## How it works
 
-The game is a Unity IL2CPP title. The trainer injects a small [Frida](https://frida.re) agent that looks up
-classes, methods and fields **by name** through the IL2CPP runtime API instead of using fixed addresses or
-byte patterns. Small game patches therefore usually keep working; if a patch renames something,
-only the affected option is greyed out (the tooltip names what is missing).
+The game is a Unity IL2CPP title. The trainer injects a small native agent (`agent.dll`, hooks via
+[MinHook](https://github.com/TsudaKageyu/minhook)) that looks up classes, methods and fields **by name** through the IL2CPP
+runtime API instead of using fixed addresses or byte patterns. Small game patches therefore usually keep working; if a patch
+renames something, only the affected option is greyed out (the tooltip names what is missing).
 
 | Option | Hook point |
 |---|---|
-| Keep / empty resources (incl. command points) | `ResourceSystem.SetResource` + `ResourceSystemActor.UpdateAll` (HUD refresh) |
+| Keep / empty resources (incl. command points) | `ResourceSystem` resource values + `ResourceSystemActor.UpdateAll` (HUD refresh) |
 | Income multipliers | `ResourceSystem.GrantResource` |
-| Unlimited population | `BattleSlotResources` population (free capacity kept at the limit) |
+| Unlimited population | `BattleSlotResources.GetResource` |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
 | Instant research | `ResearchProgressModel.IncreaseResearchProgress` |
-| No cooldowns | `AbstractAbilityState.EnterCooldown` / `ReduceCooldown`, `StratagemSystem.Plan` (stratagem pool) |
-| Instant recruit & upgrades | `ProductionProgressModel`, `UpgradeProgressModel` |
-| Instant construction | `StructureSystem` structure states (`PointsToAddNextTick`) |
+| No cooldowns | `AbstractAbilityState.EnterCooldown` / `ReduceCooldown` / `RemoveCharge`, stratagem pool |
+| Instant recruit & upgrades | `ProductionSystem` / `UpgradeSystem` progress pools |
+| Instant construction | `StructureSystem.AdvanceState` (structure states) |
 | Game speed | `TimeScaleManager` time scale table |
+| Freeze enemies | `AISystem.DisableUpdate`, `BehaviourSystem.Disable`, `WeaponModel.DisableWeapon` |
+| Reveal map | `VisionService.ToggleFogOfWar`, `EntityService.IsVisibleInFogOfWar` |
+| Capture speed | `ConquerSystem.PlanConquering` conquer step |
 | Requisition on the campaign map | `CrusadeGame` → `CrusadesPlayer.Requisition` |
 | Multiplayer guard | `Game._isMultiplayerGame` |
 
 Project layout:
 
 ```
-trainer.py          GUI, hotkeys, game connection
-DoW4-Trainer.spec   PyInstaller build (drops unused Qt parts)
-res/                spin box arrows
-agent/core.js       IL2CPP name resolver
-agent/features.js   the options
-tools/dump.py       dumps class layouts of the running game (for updates)
-tools/disasm.py     disassembles GameAssembly.dll functions by RVA
+src/app/main.cpp      window, hotkeys, settings, game connection (injects agent.dll)
+src/agent/agent.cpp   IL2CPP name resolver and all options (runs inside the game)
+src/shared.h          shared memory layout between both
+third_party/minhook   MinHook (BSD-2-Clause)
+tools/                dump.py / disasm.py: inspect class layouts after game updates (Python + Frida)
 ```
 
 ## Building
 
-Requires Windows and Python 3.11+.
+Requires Windows and the Visual Studio C++ Build Tools (2019 or newer, "Desktop development with C++").
 
 ```
-pip install -r requirements-dev.txt
 build.bat
 ```
 
-Run from source without building: `pip install -r requirements.txt` and `python trainer.py`.
+Output: `dist\DoW4-Trainer.exe` (about 400 KB, no runtime dependencies). The tools in `tools/` need
+`pip install -r requirements-dev.txt`.
 
 Tested with game version `6938.118397` (2026-11-27).
 
 ## License
 
-MIT – see [LICENSE](LICENSE).
+MIT – see [LICENSE](LICENSE). MinHook © Tsuda Kageyu, BSD-2-Clause (`third_party/minhook/LICENSE.txt`).
 
 ---
 
-# Deutsch
+# Deutsch – Dawn of War 4 Trainer (Warhammer 40k Cheats)
 
-Trainer für **Warhammer 40,000: Dawn of War IV** im Einzelspieler (Kampagne und Gefechte).
-Oberfläche auf Englisch und Deutsch (Auswahl „Language“ oben rechts), Hotkeys auf dem Ziffernblock,
+Kostenloser Trainer für **Warhammer 40,000: Dawn of War IV** (Dawn of War 4, DoW4) im Einzelspieler (Kampagne und Gefechte).
+Nur 400 KB, Oberfläche auf Englisch und Deutsch (Auswahl „Language“ oben rechts), Hotkeys auf dem Ziffernblock,
 verbindet sich automatisch mit dem laufenden Spiel.
 
 > **Nur Einzelspieler.** Sobald das Spiel eine Mehrspieler-Partie meldet, sind alle Optionen pausiert.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
-**Optionen:** Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte (aktivieren setzt den eingestellten Wert und hält ihn),
-Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills, Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme),
-sofort bauen / rekrutieren & aufrüsten (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×,
-Spielgeschwindigkeit.
-Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1`
-schaltet alle Hotkeys an/aus.
+**Optionen / Cheats:** unbegrenzte Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte
+(aktivieren setzt den eingestellten Wert und hält ihn), Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
+Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme), sofort bauen / rekrutieren & aufrüsten
+(inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×, Spielgeschwindigkeit, **Gegner einfrieren**,
+**Karte aufdecken (kein Nebel des Krieges)**, **schnelles Einnehmen** (auch Neutralisieren).
+Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1` schaltet alle Hotkeys an/aus.
 
-**Benutzung:** `DoW4-Trainer.exe` starten, Spiel starten (Reihenfolge egal), Optionen im Fenster
-oder per Hotkey schalten. Werte und Sprache werden in `%APPDATA%\DoW4Trainer\settings.json` gespeichert. Beim Start fragt der
-Trainer einmal bei GitHub nach der neuesten Version und zeigt bei Bedarf einen Download-Link an.
+**Benutzung:** `DoW4-Trainer.exe` aus den [Releases](https://github.com/Marabunta159/dow4-trainer/releases/latest) laden
+und starten, Spiel starten (Reihenfolge egal), Optionen im Fenster oder per Hotkey schalten. Werte und Sprache werden in
+`%APPDATA%\DoW4Trainer\settings.json` gespeichert. Beim Start fragt der Trainer einmal bei GitHub nach der neuesten Version
+und zeigt bei Bedarf einen Download-Link an.
 
-**Nach Spiel-Updates:** Der Trainer findet die Spielstellen über ihre Namen. Fehlt nach einem
-Update ein Name, wird nur die betroffene Option ausgegraut; der Tooltip nennt den fehlenden Namen.
-Mit `tools/dump.py` lässt sich der neue Klassenaufbau auslesen.
+Der Trainer lädt eine kleine DLL in das Spiel; manche Virenscanner melden das. Der komplette Quelltext liegt hier und
+lässt sich mit `build.bat` selbst bauen.
+
+**Nach Spiel-Updates:** Der Trainer findet die Spielstellen über ihre Namen. Fehlt nach einem Update ein Name, wird nur
+die betroffene Option ausgegraut; der Tooltip nennt den fehlenden Namen.
