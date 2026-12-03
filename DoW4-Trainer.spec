@@ -22,4 +22,5 @@ a = Analysis([os.path.join(HERE, "trainer.py")],
 a.binaries = [b for b in a.binaries if keep(b)]
 a.datas = [d for d in a.datas if keep(d)]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="DoW4-Trainer", console=False, upx=False)
+exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], name="DoW4-Trainer", console=False, upx=False,
+          icon=os.path.join(HERE, "res", "logo.ico"))

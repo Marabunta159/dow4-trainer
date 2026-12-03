@@ -5,11 +5,11 @@
 const BL = 'KingArt.BattleLib.Public.dll', AC = 'Assembly-CSharp.dll', CR = 'Dow4.Crusades.Code.dll';
 
 const S = { local: -100, rel: {}, res: {}, bps: null, rs: null, rsa: null, game: null, mp: false, gen: null,
-            prods: new Set(), ticks: 0, lastTick: 0, viewDirty: false, log: [], missing: {} };
+            prods: new Set(), upgrades: new Set(), ticks: 0, lastTick: 0, viewDirty: false, log: [], missing: {} };
 const C = { god: false, ohk: false, dmgMult: 1, defMult: 1,
             incomeMult: 1, aiIncomeMult: 1, aiEmpty: false,
             lockReq: null, lockPow: null, lockCp: null,          // keep resource at least at this value
-            instantBuild: false, instantProd: false, instantResearch: false, infPop: false, speed: 1 };
+            instantBuild: false, instantProd: false, instantResearch: false, infPop: false, speed: 1, noCooldown: false };
 const Q = [];                                   // one-shot actions, run on the simulation thread
 
 function log(m){ S.log.push(m); if (S.log.length > 50) S.log.shift(); }
@@ -21,7 +21,7 @@ const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const bits2f = p => { u32[0] = p.and(0xffffffff).toUInt32(); return f32[0]; };
 const f2bits = f => { f32[0] = f; return ptr(u32[0]); };
 
-function resetBattle(){ S.res = {}; S.rel = {}; S.bps = null; S.rs = null; S.rsa = null; S.local = -100; S.prods.clear(); Q.length = 0; }
+function resetBattle(){ S.res = {}; S.rel = {}; S.bps = null; S.rs = null; S.rsa = null; S.local = -100; S.prods.clear(); S.upgrades.clear(); Q.length = 0; }
 
 // ---------------------------------------------------------------- base (required)
 const kRes = klass(BL, 'KingArt.BattleLib.Resources.BattleSlotResources');
@@ -138,7 +138,17 @@ feature('instantProd', () => {
         oProg = field(k, '<ProductionProgress>k__BackingField');
   Interceptor.attach(method(k, 'Setup', 11).ptr, { onEnter(a){ S.prods.add(a[0].toString()); } });
   Interceptor.attach(method(k, 'UpdateProductionTime', 2).ptr, { onEnter(a){ S.prods.add(a[0].toString()); } });
+  // wargear / upgrades: UpgradeProgressModel, progress is advanced inline -> set Progress = UpgradeTime
+  const kU = klass(BL, 'KingArt.BattleLib.Upgrades.UpgradeProgressModel');
+  const oUSlot = field(kU, '<BattleSlotId>k__BackingField'), oUTime = field(kU, '<UpgradeTime>k__BackingField'),
+        oUProg = field(kU, '<Progress>k__BackingField');
+  safe('upgrade Setup', () => Interceptor.attach(method(kU, 'Setup', 9).ptr, { onEnter(a){ S.upgrades.add(a[0].toString()); } }));
   tickProduction = () => {
+    for (const key of S.upgrades) { const u = ptr(key);
+      if (u.add(oUSlot).readS32() !== S.local) { S.upgrades.delete(key); continue; }
+      const t = u.add(oUTime).readFloat();
+      if (t > 0 && u.add(oUProg).readFloat() < t) { u.add(oUProg).writeFloat(t); S.upgrades.delete(key); }
+    }
     for (const key of S.prods) { const p = ptr(key);
       if (p.add(oSlot).readS32() !== S.local) continue;
       const t = Math.trunc((p.add(oPre).readFloat() + p.add(oMat).readFloat()) * p.add(oMul).readFloat());
@@ -185,6 +195,55 @@ Interceptor.attach(method(kSS, 'AdvanceState', 1).ptr, { onEnter(a){
   if (C.instantBuild && tickConstruction) safe('build', () => tickConstruction(a[0]));
   if (C.instantProd && tickProduction) safe('prod', tickProduction);
 }});
+
+// ---------------------------------------------------------------- cooldowns (unit abilities + stratagems)
+feature('noCooldown', () => {
+  // stratagems (bought with command points): ReduceCooldown is inlined, so clear the pool once per Plan() tick
+  const kSt = klass(BL, 'KingArt.BattleLib.Stratagem.Stratagem');
+  const oStSlot = field(kSt, '<BattleSlotId>k__BackingField'), oStCur = field(kSt, '<CurrentCooldown>k__BackingField'),
+        oStState = field(kSt, '<State>k__BackingField');
+  const kSys = klass(BL, 'KingArt.BattleLib.Stratagem.StratagemSystem');
+  const oPool = field(kSys, '_stratagems');
+  Interceptor.attach(method(kSys, 'Plan', 0).ptr, { onEnter(a){
+    if (!C.noCooldown || !active()) return;
+    safe('stratagem', () => {
+      const pool = a[0].add(oPool).readPointer(); if (pool.isNull()) return;
+      const list = pool.add(0x10).readPointer(); if (list.isNull()) return;
+      const items = list.add(0x10).readPointer(), n = list.add(0x18).readS32(); if (items.isNull()) return;
+      for (let i = 0; i < n; i++) { const st = items.add(0x20 + i * 8).readPointer(); if (st.isNull()) continue;
+        if (st.add(oStSlot).readS32() !== S.local) continue;
+        if (st.add(oStCur).readFloat() > 0) st.add(oStCur).writeFloat(0);
+        if (st.add(oStState).readS32() === 2 /*Cooldown*/) st.add(oStState).writeS32(0 /*Ready*/);
+      }
+    });
+  }});
+  // unit abilities: owner entity -> battle slot via BattleParticipantSystem.TryGetAffiliatedByEntityId
+  const kAb = klass(BL, 'KingArt.BattleLib.Abilities.AbstractAbilityState');
+  const oState = field(kAb, 'State'), oCur = field(kAb, 'CurrentCooldown'), oOwner = field(kAb, 'OwnerEntityId'),
+        oCharges = field(kAb, 'CurrentCharges'), oMaxCharges = field(kAb, 'MaxCharges'), oChargeCd = field(kAb, 'CurrentChargesRefillCooldown');
+  const kAff = klass(BL, 'KingArt.BattleLib.Factions.Affiliated');
+  const oAffSlot = field(kAff, '<BattleSlotId>k__BackingField');
+  const tryAff = fn(method(kBPS, 'TryGetAffiliatedByEntityId', 2), 'bool', ['pointer', 'int', 'pointer']);
+  const out = Memory.alloc(8);
+  const ownSlot = st => {
+    if (!S.bps) return -100;
+    out.writePointer(NULL);
+    if (!tryAff(S.bps, st.add(oOwner).readS32(), out)) return -100;
+    const aff = out.readPointer(); return aff.isNull() ? -100 : aff.add(oAffSlot).readS32();
+  };
+  const clear = st => {
+    st.add(oCur).writeFloat(0); st.add(oChargeCd).writeFloat(0);
+    const mx = st.add(oMaxCharges).readS32(); if (mx > 0) st.add(oCharges).writeS32(mx);
+    if (st.add(oState).readS32() === 3 /*Cooldown*/) st.add(oState).writeS32(0 /*ReadyToExecute*/);
+  };
+  const hook = (name, argc) => Interceptor.attach(method(kAb, name, argc).ptr, {
+    onEnter(a){ this.st = a[0]; },
+    onLeave(){ if (C.noCooldown && active() && ownSlot(this.st) === S.local) clear(this.st); },
+  });
+  hook('EnterCooldown', 0);
+  safe('ability ReduceCooldown', () => hook('ReduceCooldown', 1));
+  safe('ability RemoveCharge', () => hook('RemoveCharge', 0));
+});
 
 // ---------------------------------------------------------------- campaign map (crusade)
 let crusade = null;

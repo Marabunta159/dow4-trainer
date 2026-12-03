@@ -3,6 +3,8 @@
 Single-player trainer for **Warhammer 40,000: Dawn of War IV** (campaign and skirmish).
 GUI in English and German, numpad hotkeys, connects to the running game automatically.
 
+![Screenshot](docs/screenshot.png)
+
 *Deutsche Beschreibung weiter unten.*
 
 > **Single player only.** All options pause automatically as soon as the game reports a multiplayer match.
@@ -23,9 +25,10 @@ GUI in English and German, numpad hotkeys, connects to the running game automati
 | Num 7 | One-hit kills (enemies) |
 | Num 8 | Damage × *x* |
 | Num 9 | Defense × *x* |
+| Num - | No cooldowns (unit abilities and stratagems) |
 | **Build & research** | |
 | Num 0 | Instant construction |
-| Num . | Instant recruit & upgrades |
+| Num . | Instant recruit & upgrades (incl. wargear) |
 | Num + | Instant research |
 | **AI, game & campaign** | |
 | Ctrl+Num 1 | Empty AI resources |
@@ -59,7 +62,8 @@ only the affected option is greyed out (the tooltip names what is missing).
 | Unlimited population | `BattleSlotResources` population (free capacity kept at the limit) |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
 | Instant research | `ResearchProgressModel.IncreaseResearchProgress` |
-| Instant recruit | `ProductionProgressModel` |
+| No cooldowns | `AbstractAbilityState.EnterCooldown` / `ReduceCooldown`, `StratagemSystem.Plan` (stratagem pool) |
+| Instant recruit & upgrades | `ProductionProgressModel`, `UpgradeProgressModel` |
 | Instant construction | `StructureSystem` structure states (`PointsToAddNextTick`) |
 | Game speed | `TimeScaleManager` time scale table |
 | Campaign map requisition | `CrusadeGame` → `CrusadesPlayer.Requisition` |
@@ -106,8 +110,8 @@ verbindet sich automatisch mit dem laufenden Spiel.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
 **Optionen:** Anforderung, Energie und Kommandopunkte (aktivieren setzt den eingestellten Wert und hält ihn),
-Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills, Schaden ×, Verteidigung ×,
-sofort bauen / rekrutieren & aufrüsten / forschen, KI-Ressourcen leeren, KI-Einkommen ×,
+Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills, Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme),
+sofort bauen / rekrutieren & aufrüsten (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×,
 Spielgeschwindigkeit, Anforderung auf der Kampagnenkarte.
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1`
 schaltet alle Hotkeys an/aus.

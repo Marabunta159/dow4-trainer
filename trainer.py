@@ -34,7 +34,7 @@ SPIN_W, BTN_W, CTRL_H, WIN_W = 104, 72, 26, 600
 #       value  = on: uses the value of the field, off: neutral (1.0)
 #       lock   = on: sets the value once and keeps the resource at least at that value
 NUM = {str(i): 0x60 + i for i in range(10)}
-NUM["."], NUM["+"] = 0x6E, 0x6B
+NUM["."], NUM["+"], NUM["-"] = 0x6E, 0x6B, 0x6D
 GROUPS = [
     ("grpRes", [
         # key,         hotkey, ctrl,  kind,    default, min, max, decimals, resource type
@@ -49,6 +49,7 @@ GROUPS = [
         ("ohk",        "7", False, "toggle"),
         ("dmgMult",    "8", False, "value", 3.0, 0.1, 100, 1),
         ("defMult",    "9", False, "value", 3.0, 1.0, 100, 1),
+        ("noCooldown", "-", False, "toggle"),
     ]),
     ("grpBuild", [
         ("instantBuild",    "0", False, "toggle"),
@@ -70,7 +71,7 @@ TEXT = {
         "grpRes": "Ressourcen", "grpCombat": "Kampf", "grpBuild": "Bauen & Forschen", "grpWorld": "KI, Spiel & Kampagne",
         "lockReq": "Anforderung", "lockPow": "Energie", "lockCp": "Kommandopunkte",
         "incomeMult": "Einkommen ×", "infPop": "Unbegrenzte Bevölkerung",
-        "god": "Gottmodus", "ohk": "One-Hit-Kills", "dmgMult": "Schaden ×", "defMult": "Verteidigung ×",
+        "god": "Gottmodus", "ohk": "One-Hit-Kills", "dmgMult": "Schaden ×", "defMult": "Verteidigung ×", "noCooldown": "Keine Abklingzeiten (Fähigkeiten & Strategeme)",
         "instantBuild": "Sofort bauen", "instantProd": "Sofort rekrutieren & aufrüsten", "instantResearch": "Sofort forschen",
         "aiEmpty": "KI-Ressourcen leeren", "aiIncomeMult": "KI-Einkommen ×", "speed": "Spielgeschwindigkeit ×",
         "campaignReq": "Kampagnenkarte: Anforderung",
@@ -92,7 +93,7 @@ TEXT = {
         "grpRes": "Resources", "grpCombat": "Combat", "grpBuild": "Build & research", "grpWorld": "AI, game & campaign",
         "lockReq": "Requisition", "lockPow": "Power", "lockCp": "Command points",
         "incomeMult": "Income ×", "infPop": "Unlimited population",
-        "god": "God mode", "ohk": "One-hit kills", "dmgMult": "Damage ×", "defMult": "Defense ×",
+        "god": "God mode", "ohk": "One-hit kills", "dmgMult": "Damage ×", "defMult": "Defense ×", "noCooldown": "No cooldowns (abilities & stratagems)",
         "instantBuild": "Instant construction", "instantProd": "Instant recruit & upgrades", "instantResearch": "Instant research",
         "aiEmpty": "Empty AI resources", "aiIncomeMult": "AI income ×", "speed": "Game speed ×",
         "campaignReq": "Campaign map: requisition",
@@ -495,7 +496,7 @@ def main():
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("dow4.trainer")
     app = QApplication(sys.argv)
     app.setFont(QFont("Segoe UI", 10))
-    icon = os.path.join(BASE, "icon.ico")
+    icon = os.path.join(BASE, "res", "logo.ico")
     if os.path.exists(icon):
         app.setWindowIcon(QIcon(icon))
     w = Trainer()
