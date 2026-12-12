@@ -117,12 +117,13 @@ static struct {
     void* res[MAXSLOT]; int rel[MAXSLOT];
     void* game; bool mp; int64_t gen; bool genKnown;
     int local = -100; volatile uint32_t lastTick; int ticks;
+    int faction = -1, facSlot = -100;                       // local player's faction and the slot it was read for
     bool viewDirty; void* rsa;
 } G;
 static inline bool active() { return !G.mp && G.local > 0; }
 static inline bool isEnemy(int slot) { return slot >= 0 && slot < MAXSLOT && (G.rel[slot] & 8); }   // RelationshipFlags.MayConquer
 static void freezeForget();
-static void resetBattle() { memset(G.res, 0, sizeof G.res); memset(G.rel, 0, sizeof G.rel); G.local = -100; G.rsa = nullptr; freezeForget(); }
+static void resetBattle() { memset(G.res, 0, sizeof G.res); memset(G.rel, 0, sizeof G.rel); G.local = -100; G.faction = -1; G.facSlot = -100; G.rsa = nullptr; freezeForget(); }
 
 // TypedIndexedPool<Id,T>: +0x10 List<T>; List: +0x10 items (array: +0x20 data), +0x18 count
 template<class F> static void poolEach(void* pool, F f) {
@@ -177,6 +178,11 @@ static int entitySlot(int eid) {
 }
 
 static void (*fRsSet)(void*, int, int, int, float, void*); static void* miRsSet;
+// Orks have WAAAGH! (resource 3) where the other factions have command points (6): O_LOCKCP follows the faction.
+// The game does not cap WAAAGH! (the meter is full at 70, the value keeps growing), so the value is set as given.
+static const int FACTION_ORK = 2;
+static inline bool ork() { return G.faction == FACTION_ORK; }
+static int (*fGetFaction)(void*, int, void*); static void* miGetFaction;
 static void setResource(int slot, int type, float v) {
     void* rs = battleSys(mBattleRS);
     if (rs && fRsSet) fRsSet(rs, slot, type, 5 /*ResourceChangeReason.Cheat*/, v, miRsSet);
@@ -217,10 +223,10 @@ static void hTsmUpdate(void* self, void* mi) {
 // ============================================================== income
 static void (*oGrant)(void*, int, int, int, float, bool, int, int, void*);
 static void hGrant(void* self, int slot, int type, int reason, float amount, bool b, int i, int rounding, void* mi) {
-    if (active() && (type == 0 || type == 1 || type == 6) && reason != 4 /*Refund*/ && reason != 5 /*Cheat*/ && amount > 0) {
+    if (active() && (type == 0 || type == 1 || type == 3 || type == 6) && reason != 4 /*Refund*/ && reason != 5 /*Cheat*/ && amount > 0) {
         float m = 1;
         if (slot == G.local) m = on(O_INCOME) ? val(O_INCOME) : 1;
-        else if (isEnemy(slot) && type != 6) m = on(O_AIINCOME) ? val(O_AIINCOME) : 1;
+        else if (isEnemy(slot) && type < 2) m = on(O_AIINCOME) ? val(O_AIINCOME) : 1;
         amount *= m;
     }
     oGrant(self, slot, type, reason, amount, b, i, rounding, mi);
@@ -421,12 +427,20 @@ static void hAdvance(void* self, int arg, void* mi) {
         void* bps = battleSys(mBattleBPS);
         if (bps) { G.local = fGetLocal(bps, miGetLocal); for (int s = 0; s < MAXSLOT; s++) if (G.res[s]) G.rel[s] = fGetRel(bps, G.local, s, miGetRel); }
         if (!active()) return;
-        while (sh->cmdRead != sh->cmdWrite) { SetResCmd c = sh->cmd[sh->cmdRead % 16]; sh->cmdRead++; setResource(G.local, c.type, c.value); }
+        if (bps && fGetFaction && G.facSlot != G.local) { G.facSlot = G.local; G.faction = fGetFaction(bps, G.local, miGetFaction); }
         void* me = G.local < MAXSLOT ? G.res[G.local] : nullptr;
+        while (sh->cmdRead != sh->cmdWrite) {
+            SetResCmd c = sh->cmd[sh->cmdRead % 16]; sh->cmdRead++;
+            if (c.type == 6 && ork()) setResource(G.local, 3, sh->waaaghVal); else setResource(G.local, c.type, c.value);
+        }
         if (me) {
             if (on(O_INFPOP)) { float lim = getLim(me, 2); if (lim > 0 && getRes(me, 2) < lim) setResource(G.local, 2, lim); }
-            const int lk[3][2] = { {O_LOCKREQ, 0}, {O_LOCKPOW, 1}, {O_LOCKCP, 6} };
+            const int lk[2][2] = { {O_LOCKREQ, 0}, {O_LOCKPOW, 1} };
             for (auto& l : lk) if (on(l[0]) && getRes(me, l[1]) < val(l[0])) setResource(G.local, l[1], val(l[0]));
+            if (on(O_LOCKCP)) {
+                int t = ork() ? 3 : 6; float want = ork() ? sh->waaaghVal : val(O_LOCKCP);
+                if (getRes(me, t) < want) setResource(G.local, t, want);
+            }
         }
         if (on(O_AIEMPTY)) for (int s = 0; s < MAXSLOT; s++) if (G.res[s] && isEnemy(s))
             for (int t = 0; t < 2; t++) if (getRes(G.res[s], t) > 0) setResource(s, t, 0);
@@ -473,6 +487,10 @@ static void setup() {
         M u = method(kRSA, "UpdateAll", 0); M r = method(kRSA, "GetResource", 2);
         hook(g.ptr, (void*)hGrant, &oGrant); hook(r.ptr, (void*)hRsaGet, &oRsaGet);
         fRsSet = (decltype(fRsSet))s.ptr; miRsSet = s.mi; fRsaUpdateAll = (decltype(fRsaUpdateAll))u.ptr; miRsaUpdateAll = u.mi;
+    });
+    feature(0, "faction", [&] {      // without it O_LOCKCP holds command points for every faction
+        M f = method(kBPS, "GetFaction", 1);
+        fGetFaction = (decltype(fGetFaction))f.ptr; miGetFaction = f.mi;
     });
     feature(BIT(O_SPEED), "speed", [&] {
         int a = field(kTSM, "_possibleTimeScale"); M s = method(kTSM, "SetCurrentTimeScale", 0);
@@ -578,11 +596,11 @@ static void setup() {
 // ============================================================== worker: link to the EXE, status, campaign map
 static void status() {
     uint32_t now = GetTickCount();
-    sh->mp = G.mp; sh->local = G.local; sh->ticks = G.ticks;
+    sh->mp = G.mp; sh->local = G.local; sh->ticks = G.ticks; sh->faction = G.faction;
     void* me = (G.local >= 0 && G.local < MAXSLOT) ? G.res[G.local] : nullptr;
     sh->battle = me && active() && now - G.lastTick < 3000;
     if (me) seh("status", [&] {
-        sh->req = getRes(me, 0); sh->pow = getRes(me, 1); sh->cp = getRes(me, 6);
+        sh->req = getRes(me, 0); sh->pow = getRes(me, 1); sh->cp = getRes(me, 6); sh->waaagh = getRes(me, 3);
         sh->popLim = getLim(me, 2); sh->pop = sh->popLim - getRes(me, 2);
     });
     int creq = -1;
@@ -641,7 +659,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
     if (!sh) return FALSE;
     if (existed && sh->magic == SHM_MAGIC) return FALSE;      // an agent is already running in this game
     memset(sh, 0, sizeof *sh);
-    sh->campaignLock = -1; sh->campaignReq = -1;
+    sh->campaignLock = -1; sh->campaignReq = -1; sh->faction = -1;
     sh->version = SHM_VERSION; sh->magic = SHM_MAGIC;
     CloseHandle(CreateThread(nullptr, 0, worker, nullptr, 0, nullptr));
     return TRUE;                                               // the mapping handle stays open for the game's lifetime

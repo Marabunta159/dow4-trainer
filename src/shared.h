@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define SHM_MAGIC   0x34574F44u   /* 'DOW4' */
-#define SHM_VERSION 6u
+#define SHM_VERSION 9u
 #define SHM_NAME_FMT L"Local\\DoW4Trainer_%lu"
 
 enum Opt {
@@ -25,6 +25,7 @@ struct Shared {
     volatile int32_t  on[O_COUNT];        // option switched on
     volatile float    val[O_COUNT];       // value of the option's field
     volatile int32_t  campaignLock;       // requisition to hold on the campaign map, -1 = off
+    volatile float    waaaghVal;          // O_LOCKCP as an Ork: WAAAGH! to hold (Orks have it instead of command points)
     volatile uint32_t cmdWrite;           // ring of one-shot "set resource" commands
     SetResCmd         cmd[16];
     // ---- written by the DLL
@@ -33,6 +34,8 @@ struct Shared {
     volatile int32_t  ready;              // hooks installed
     volatile int32_t  battle, mp, local, ticks;
     volatile float    req, pow, cp, pop, popLim;
+    volatile int32_t  faction;            // Faction of the local player (2 = Ork), -1 = unknown
+    volatile float    waaagh;
     volatile int32_t  campaignReq;        // -1 = no campaign map loaded
     volatile uint32_t missing;            // bit per Opt: not available in this game version
     char              log[512];           // last errors, newline separated

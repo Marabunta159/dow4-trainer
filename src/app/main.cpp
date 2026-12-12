@@ -17,8 +17,8 @@
 #include <math.h>
 #include "../shared.h"
 
-#define VERSION_W L"1.1.0"
-#define VERSION_A "1.1.0"
+#define VERSION_W L"1.2.0"
+#define VERSION_A "1.2.0"
 #define GITHUB_USER L"Marabunta159"
 #define REPO_URL L"https://github.com/Marabunta159/dow4-trainer"
 #define IDR_AGENT 101
@@ -73,6 +73,14 @@ static volatile int g_state;               // 0 starting, 1 no game, 2 waiting/i
 static wchar_t g_err[160];
 static bool g_on[O_COUNT];
 static double g_val[O_COUNT];
+// Orks have WAAAGH! where the other factions have command points: the O_LOCKCP row shows and edits the
+// value of the faction that is being played (the agent reports it once a battle runs)
+static const int FACTION_ORK = 2;
+static bool g_ork;
+static double g_waaagh = 100;
+static bool cpRow(int i) { return OPTS[i].opt == O_LOCKCP; }
+static double& valOf(int i) { return (cpRow(i) && g_ork) ? g_waaagh : g_val[OPTS[i].opt]; }
+static const wchar_t* labelOf(int i) { return (cpRow(i) && g_ork) ? L"WAAAGH! (Orks)" : T(OPTS[i].en, OPTS[i].de); }
 static bool g_hotkeys = true;
 static wchar_t g_note[128];
 static wchar_t g_updTag[32];
@@ -94,6 +102,7 @@ static void loadSettings() {
         char* s = strstr(buf, k); if (!s) continue; s = strchr(s + strlen(k), ':'); if (!s) continue;
         double v = atof(s + 1); if (v >= o.lo && v <= o.hi) g_val[o.opt] = v;
     }
+    char* w = strstr(buf, "\"lockWaaagh\""); if (w && (w = strchr(w, ':'))) { double v = atof(w + 1); if (v >= 0 && v <= 9999) g_waaagh = v; }
     char* l = strstr(buf, "\"language\""); if (l && strstr(l, "\"de\"") && strstr(l, "\"de\"") - l < 20) g_de = true;
 }
 static void saveSettings() {
@@ -101,6 +110,7 @@ static void saveSettings() {
     FILE* f; if (_wfopen_s(&f, p, L"wb") || !f) return;
     fprintf(f, "{\n");
     for (auto& o : OPTS) if (o.kind != TOGGLE) fprintf(f, " \"%s\": %.*f,\n", o.key, o.dec, g_val[o.opt]);
+    fprintf(f, " \"lockWaaagh\": %.0f,\n", g_waaagh);
     fprintf(f, " \"language\": \"%s\"\n}\n", g_de ? "de" : "en");
     fclose(f);
 }
@@ -111,6 +121,7 @@ static void pushConfig() {                 // copy the window state into shared 
     if (g_sh) {
         for (auto& o : OPTS) { g_sh->val[o.opt] = (float)g_val[o.opt]; g_sh->on[o.opt] = g_on[o.opt]; }
         g_sh->campaignLock = g_on[O_LOCKREQ] ? (int)g_val[O_LOCKREQ] : -1;
+        g_sh->waaaghVal = (float)g_waaagh;
         g_sh->exeBeat = GetTickCount();
     }
     LeaveCriticalSection(&g_lock);
@@ -250,7 +261,7 @@ static void makeFonts() {
     fNormal = mk(10, FW_NORMAL, L"Segoe UI"); fTitle = mk(16, FW_SEMIBOLD, L"Segoe UI");
     fMono = mk(10, FW_NORMAL, L"Consolas"); fBold = mk(10, FW_SEMIBOLD, L"Segoe UI");
 }
-static void fmtVal(int i, wchar_t* out, size_t n) { swprintf_s(out, n, L"%.*f", OPTS[i].dec, g_val[OPTS[i].opt]); }
+static void fmtVal(int i, wchar_t* out, size_t n) { swprintf_s(out, n, L"%.*f", OPTS[i].dec, valOf(i)); }
 
 static void layout() {
     int y = MARGIN_Y;
@@ -303,9 +314,12 @@ static void statusText(wchar_t* out, size_t n, COLORREF* col) {
     else if (!s || !s->ready) { wcscpy_s(out, n, T(L"Waiting for the game …", L"Warte auf das Spiel …")); *col = RGB(0xc9, 0xa2, 0x27); }
     else if (s->mp) { wcscpy_s(out, n, T(L"Multiplayer detected – all options paused.", L"Mehrspieler erkannt – alle Optionen pausiert.")); *col = RGB(0xd9, 0x53, 0x4f); }
     else if (s->battle) {
-        swprintf_s(out, n, T(L"Requisition %.0f  ·  Power %.0f  ·  Command points %.0f  ·  Population %.0f/%.0f",
-                             L"Anforderung %.0f  ·  Energie %.0f  ·  Kommandopunkte %.0f  ·  Bevölkerung %.0f/%.0f"),
-                   (double)s->req, (double)s->pow, (double)s->cp, (double)s->pop, (double)s->popLim);
+        wchar_t third[48];
+        if (s->faction == FACTION_ORK) swprintf_s(third, L"WAAAGH! %.0f", (double)s->waaagh);
+        else swprintf_s(third, T(L"Command points %.0f", L"Kommandopunkte %.0f"), (double)s->cp);
+        swprintf_s(out, n, T(L"Requisition %.0f  ·  Power %.0f  ·  %s  ·  Population %.0f/%.0f",
+                             L"Anforderung %.0f  ·  Energie %.0f  ·  %s  ·  Bevölkerung %.0f/%.0f"),
+                   (double)s->req, (double)s->pow, third, (double)s->pop, (double)s->popLim);
         *col = RGB(0x5c, 0xb8, 0x5c);
     }
     else if (s->campaignReq >= 0) { swprintf_s(out, n, T(L"Campaign map: requisition %d", L"Kampagnenkarte: Anforderung %d"), s->campaignReq); *col = RGB(0x5c, 0xb8, 0x5c); }
@@ -332,7 +346,7 @@ static void paint(HDC dc) {
         const Option& o = OPTS[i]; int y = S(g_rows[i].y);
         wchar_t hk[32]; swprintf_s(hk, L"%sNum %s", o.ctrl ? T(L"Ctrl+", L"Strg+") : L"", o.hk);
         text(dc, fMono, C_HK, mx + S(2), y, S(80), S(CTRL_H), hk);
-        text(dc, fNormal, C_TEXT, mx + S(88), y, S(colSpin - MARGIN_X - 96), S(CTRL_H), T(o.en, o.de));
+        text(dc, fNormal, C_TEXT, mx + S(88), y, S(colSpin - MARGIN_X - 96), S(CTRL_H), labelOf(i));
         if (g_rows[i].edit) {
             RECT r = { S(colSpin), y, S(colSpin + SPIN_W), y + S(CTRL_H) };
             roundRect(dc, r, C_FIELD, C_BORDER, 6);
@@ -399,14 +413,14 @@ static void refreshTexts() {
 // ---------------------------------------------------------------- option handling
 static void apply(int i) {
     const Option& o = OPTS[i];
-    if (o.kind == LOCK && g_on[o.opt]) setRes(o.resType, g_val[o.opt]);   // set once, then keep at least this value
-    pushConfig();
+    pushConfig();                                                         // values first: the command below reads them
+    if (o.kind == LOCK && g_on[o.opt]) setRes(o.resType, g_val[o.opt]);   // set once, then keep at least this value (type 6 as an Ork: the agent sets WAAAGH!)
 }
 static void toggle(int i) {
     if (!IsWindowEnabled(g_rows[i].btn)) return;
     int o = OPTS[i].opt; g_on[o] = !g_on[o];
     apply(i);
-    swprintf_s(g_note, L"%s: %s", T(OPTS[i].en, OPTS[i].de), g_on[o] ? T(L"ON", L"AN") : T(L"OFF", L"AUS"));
+    swprintf_s(g_note, L"%s: %s", labelOf(i), g_on[o] ? T(L"ON", L"AN") : T(L"OFF", L"AUS"));
     refreshTexts();
 }
 static void readEdit(int i) {
@@ -415,7 +429,7 @@ static void readEdit(int i) {
     const Option& o = OPTS[i];
     double v = _wtof(t); if (v < o.lo) v = o.lo; if (v > o.hi) v = o.hi;
     double p = pow(10.0, o.dec); v = floor(v * p + 0.5) / p;
-    bool changed = v != g_val[o.opt]; g_val[o.opt] = v;
+    bool changed = v != valOf(i); valOf(i) = v;
     wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
     if (changed && g_on[o.opt]) apply(i);
 }
@@ -423,8 +437,8 @@ static void step(int i, int dir) {
     readEdit(i);
     const Option& o = OPTS[i];
     double st = o.dec == 0 ? (o.hi >= 999999 ? 1000 : 10) : o.dec == 1 ? 0.5 : 0.1;
-    double v = g_val[o.opt] + dir * st; if (v < o.lo) v = o.lo; if (v > o.hi) v = o.hi;
-    g_val[o.opt] = v; wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
+    double v = valOf(i) + dir * st; if (v < o.lo) v = o.lo; if (v > o.hi) v = o.hi;
+    valOf(i) = v; wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
     if (g_on[o.opt]) apply(i);
 }
 
@@ -501,6 +515,15 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             static int lastState = -1, lastReady = -1; static uint32_t lastMissing;
             int ready = g_sh ? g_sh->ready : -1; uint32_t miss = g_sh ? g_sh->missing : 0;
             if (g_state != lastState || ready != lastReady || miss != lastMissing) { lastState = g_state; lastReady = ready; lastMissing = miss; refreshTexts(); }
+            int fac = (g_sh && g_sh->ready && g_sh->battle) ? g_sh->faction : -1;      // outside a battle the row keeps the last faction
+            if (fac > 0 && (fac == FACTION_ORK) != g_ork) {
+                for (int i = 0; i < NOPT; i++) if (cpRow(i)) {
+                    if (GetFocus() == g_rows[i].edit) readEdit(i);                       // typed value belongs to the old faction
+                    g_ork = fac == FACTION_ORK;
+                    wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
+                }
+                InvalidateRect(h, nullptr, FALSE);
+            }
             RECT sb = { 0, S(g_statusY), S(WIN_W), S(g_statusY + 30) }; InvalidateRect(h, &sb, FALSE);
         }
         return 0;
