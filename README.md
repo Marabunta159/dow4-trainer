@@ -5,7 +5,7 @@ for the campaign and skirmish: unlimited requisition and power, god mode, one-hi
 reveal the map (no fog of war), fast capture and more. A tiny 400 KB Windows program with numpad hotkeys; it attaches to the
 running game automatically. GUI in English and German.
 
-![Dawn of War IV trainer window with all cheat options](docs/screenshot-v1.1.0.png)
+![Dawn of War IV trainer window with all cheat options](docs/screenshot-v1.2.0.png)
 
 **[⬇ Download the latest release](https://github.com/Marabunta159/dow4-trainer/releases/latest)** · *Deutsche Beschreibung weiter unten.*
 
