@@ -17,8 +17,8 @@
 #include <math.h>
 #include "../shared.h"
 
-#define VERSION_W L"1.2.0"
-#define VERSION_A "1.2.0"
+#define VERSION_W L"1.2.1"
+#define VERSION_A "1.2.1"
 #define GITHUB_USER L"Marabunta159"
 #define REPO_URL L"https://github.com/Marabunta159/dow4-trainer"
 #define IDR_AGENT 101
@@ -75,7 +75,7 @@ static bool g_on[O_COUNT];
 static double g_val[O_COUNT];
 // Orks have WAAAGH! where the other factions have command points: the O_LOCKCP row shows and edits the
 // value of the faction that is being played (the agent reports it once a battle runs)
-static const int FACTION_ORK = 2;
+static const int FACTION_ORK = 2, FACTION_NECRON = 3;   // Necrons: income options also cover Dominion (agent side)
 static bool g_ork;
 static double g_waaagh = 100;
 static bool cpRow(int i) { return OPTS[i].opt == O_LOCKCP; }
@@ -305,7 +305,8 @@ static void text(HDC dc, HFONT f, COLORREF c, int x, int y, int w, int h, const 
     DrawTextW(dc, s, -1, &r, fl | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
-static void statusText(wchar_t* out, size_t n, COLORREF* col) {
+// compact: short labels (CP, Pop.) for when the full battle line does not fit the status box
+static void statusText(wchar_t* out, size_t n, COLORREF* col, bool compact = false) {
     Shared* s = g_sh;
     if (g_state == 0) { wcscpy_s(out, n, T(L"Starting …", L"Starte …")); *col = C_SUB; }
     else if (g_state == 1) { wcscpy_s(out, n, T(L"Game not found – start Dawn of War IV.", L"Spiel nicht gefunden – starte Dawn of War IV.")); *col = C_SUB; }
@@ -314,12 +315,16 @@ static void statusText(wchar_t* out, size_t n, COLORREF* col) {
     else if (!s || !s->ready) { wcscpy_s(out, n, T(L"Waiting for the game …", L"Warte auf das Spiel …")); *col = RGB(0xc9, 0xa2, 0x27); }
     else if (s->mp) { wcscpy_s(out, n, T(L"Multiplayer detected – all options paused.", L"Mehrspieler erkannt – alle Optionen pausiert.")); *col = RGB(0xd9, 0x53, 0x4f); }
     else if (s->battle) {
-        wchar_t third[48];
+        wchar_t third[64];
+        bool necron = s->faction == FACTION_NECRON;
+        const wchar_t* sep = (necron || compact) ? L" · " : L"  ·  ";      // Necrons show five values: narrower separators
+        const wchar_t* cpL = compact ? T(L"CP", L"KP") : T(L"Command points", L"Kommandopunkte");
+        const wchar_t* popL = compact ? T(L"Pop.", L"Bev.") : T(L"Population", L"Bevölkerung");
         if (s->faction == FACTION_ORK) swprintf_s(third, L"WAAAGH! %.0f", (double)s->waaagh);
-        else swprintf_s(third, T(L"Command points %.0f", L"Kommandopunkte %.0f"), (double)s->cp);
-        swprintf_s(out, n, T(L"Requisition %.0f  ·  Power %.0f  ·  %s  ·  Population %.0f/%.0f",
-                             L"Anforderung %.0f  ·  Energie %.0f  ·  %s  ·  Bevölkerung %.0f/%.0f"),
-                   (double)s->req, (double)s->pow, third, (double)s->pop, (double)s->popLim);
+        else if (necron) swprintf_s(third, L"Dominion %.0f%s%s %.0f", (double)s->dominion, sep, cpL, (double)s->cp);
+        else swprintf_s(third, L"%s %.0f", cpL, (double)s->cp);
+        swprintf_s(out, n, T(L"Requisition %.0f%sPower %.0f%s%s%s%s %.0f/%.0f", L"Anforderung %.0f%sEnergie %.0f%s%s%s%s %.0f/%.0f"),
+                   (double)s->req, sep, (double)s->pow, sep, third, sep, popL, (double)s->pop, (double)s->popLim);
         *col = RGB(0x5c, 0xb8, 0x5c);
     }
     else if (s->campaignReq >= 0) { swprintf_s(out, n, T(L"Campaign map: requisition %d", L"Kampagnenkarte: Anforderung %d"), s->campaignReq); *col = RGB(0x5c, 0xb8, 0x5c); }
@@ -339,6 +344,8 @@ static void paint(HDC dc) {
     RECT sb = { mx, S(g_statusY), W - mx, S(g_statusY + 30) };
     roundRect(dc, sb, C_BOX, C_BOX, 8);
     wchar_t st[256]; COLORREF sc; statusText(st, 256, &sc);
+    SIZE ext; SelectObject(dc, fNormal);
+    if (GetTextExtentPoint32W(dc, st, (int)wcslen(st), &ext) && ext.cx > sb.right - sb.left - S(20)) statusText(st, 256, &sc, true);
     text(dc, fNormal, sc, sb.left + S(10), sb.top, sb.right - sb.left - S(20), S(30), st);
     int colBtn = WIN_W - MARGIN_X - BTN_W, colSpin = colBtn - 10 - SPIN_W;
     for (int gi = 0; gi < 4; gi++) text(dc, fBold, C_GOLD, mx + S(2), S(g_groupY[gi] + 6), S(300), S(18), T(GROUPS[gi].en, GROUPS[gi].de));

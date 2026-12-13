@@ -182,6 +182,8 @@ static void (*fRsSet)(void*, int, int, int, float, void*); static void* miRsSet;
 // The game does not cap WAAAGH! (the meter is full at 70, the value keeps growing), so the value is set as given.
 static const int FACTION_ORK = 2;
 static inline bool ork() { return G.faction == FACTION_ORK; }
+// Necrons pay with Dominion (resource 5) next to requisition and power; it arrives through GrantResource like the others.
+static inline bool currency(int type) { return type == 0 || type == 1 || type == 5; }
 static int (*fGetFaction)(void*, int, void*); static void* miGetFaction;
 static void setResource(int slot, int type, float v) {
     void* rs = battleSys(mBattleRS);
@@ -223,10 +225,10 @@ static void hTsmUpdate(void* self, void* mi) {
 // ============================================================== income
 static void (*oGrant)(void*, int, int, int, float, bool, int, int, void*);
 static void hGrant(void* self, int slot, int type, int reason, float amount, bool b, int i, int rounding, void* mi) {
-    if (active() && (type == 0 || type == 1 || type == 3 || type == 6) && reason != 4 /*Refund*/ && reason != 5 /*Cheat*/ && amount > 0) {
+    if (active() && (currency(type) || type == 3 || type == 6) && reason != 4 /*Refund*/ && reason != 5 /*Cheat*/ && amount > 0) {
         float m = 1;
         if (slot == G.local) m = on(O_INCOME) ? val(O_INCOME) : 1;
-        else if (isEnemy(slot) && type < 2) m = on(O_AIINCOME) ? val(O_AIINCOME) : 1;
+        else if (isEnemy(slot) && currency(type)) m = on(O_AIINCOME) ? val(O_AIINCOME) : 1;
         amount *= m;
     }
     oGrant(self, slot, type, reason, amount, b, i, rounding, mi);
@@ -443,7 +445,7 @@ static void hAdvance(void* self, int arg, void* mi) {
             }
         }
         if (on(O_AIEMPTY)) for (int s = 0; s < MAXSLOT; s++) if (G.res[s] && isEnemy(s))
-            for (int t = 0; t < 2; t++) if (getRes(G.res[s], t) > 0) setResource(s, t, 0);
+            for (int t : { 0, 1, 5 }) if (getRes(G.res[s], t) > 0) setResource(s, t, 0);
     });
     if (active()) {
         if (on(O_BUILD) && oStructStates) seh("build", [&] { tickConstruction(self); });
@@ -600,7 +602,7 @@ static void status() {
     void* me = (G.local >= 0 && G.local < MAXSLOT) ? G.res[G.local] : nullptr;
     sh->battle = me && active() && now - G.lastTick < 3000;
     if (me) seh("status", [&] {
-        sh->req = getRes(me, 0); sh->pow = getRes(me, 1); sh->cp = getRes(me, 6); sh->waaagh = getRes(me, 3);
+        sh->req = getRes(me, 0); sh->pow = getRes(me, 1); sh->cp = getRes(me, 6); sh->waaagh = getRes(me, 3); sh->dominion = getRes(me, 5);
         sh->popLim = getLim(me, 2); sh->pop = sh->popLim - getRes(me, 2);
     });
     int creq = -1;

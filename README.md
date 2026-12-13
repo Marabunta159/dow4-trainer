@@ -20,7 +20,7 @@ running game automatically. GUI in English and German.
 | Num 1 | Requisition – sets the value and keeps it (unlimited requisition), in battles and on the campaign map |
 | Num 2 | Power – same (unlimited power) |
 | Num 3 | Command points – same; as Orks this option holds **WAAAGH!** instead (own value) |
-| Num 4 | Income × *x* (requisition, power, command points / WAAAGH!) |
+| Num 4 | Income × *x* (requisition, power, command points / WAAAGH!; as Necrons also **Dominion**) |
 | Num 5 | Unlimited population (no unit cap) |
 | **Combat** | |
 | Num 6 | God mode (own units and buildings are invincible) |
@@ -33,8 +33,8 @@ running game automatically. GUI in English and German.
 | Num . | Instant recruit & upgrades (incl. wargear) |
 | Num + | Instant research |
 | **AI, map & game** | |
-| Ctrl+Num 1 | Empty AI resources |
-| Ctrl+Num 2 | AI income × *x* |
+| Ctrl+Num 1 | Empty AI resources (requisition, power, Dominion) |
+| Ctrl+Num 2 | AI income × *x* (requisition, power, Dominion) |
 | Ctrl+Num 3 | Game speed × *x* |
 | Ctrl+Num 4 | Freeze enemies (enemy units stop moving and shooting) |
 | Ctrl+Num 5 | Reveal map (no fog of war) |
@@ -66,7 +66,7 @@ renames something, only the affected option is greyed out (the tooltip names wha
 | Option | Hook point |
 |---|---|
 | Keep / empty resources (incl. command points; WAAAGH! for Orks via `BattleParticipantSystem.GetFaction`) | `ResourceSystem` resource values + `ResourceSystemActor.UpdateAll` (HUD refresh) |
-| Income multipliers | `ResourceSystem.GrantResource` |
+| Income multipliers (incl. Necron Dominion, `ResourceType` 5) | `ResourceSystem.GrantResource` |
 | Unlimited population | `BattleSlotResources.GetResource` |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
 | Instant research | `ResearchProgressModel.IncreaseResearchProgress` |
@@ -119,7 +119,7 @@ verbindet sich automatisch mit dem laufenden Spiel.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
 **Optionen / Cheats:** unbegrenzte Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte –
-bei Orks stattdessen WAAAGH! auf derselben Taste (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen ×, unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
+bei Orks stattdessen WAAAGH! auf derselben Taste (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen × (bei Necrons auch Dominion), unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
 Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme), sofort bauen / rekrutieren & aufrüsten
 (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×, Spielgeschwindigkeit, **Gegner einfrieren**,
 **Karte aufdecken (kein Nebel des Krieges)**, **schnelles Einnehmen** (auch Neutralisieren).
