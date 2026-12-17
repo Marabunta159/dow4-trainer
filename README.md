@@ -17,7 +17,7 @@ running game automatically. GUI in English and German.
 | Hotkey | Option |
 |---|---|
 | **Resources** | |
-| Num 1 | Requisition – sets the value and keeps it (unlimited requisition), in battles and on the campaign map |
+| Num 1 | Requisition – sets the value and keeps it (unlimited requisition), in battles and on the campaign map; as Necrons this option holds **Dominion** in battles instead (own value) |
 | Num 2 | Power – same (unlimited power) |
 | Num 3 | Command points – same; as Orks this option holds **WAAAGH!** instead (own value) |
 | Num 4 | Income × *x* (requisition, power, command points / WAAAGH!; as Necrons also **Dominion**) |
@@ -65,7 +65,7 @@ renames something, only the affected option is greyed out (the tooltip names wha
 
 | Option | Hook point |
 |---|---|
-| Keep / empty resources (incl. command points; WAAAGH! for Orks via `BattleParticipantSystem.GetFaction`) | `ResourceSystem` resource values + `ResourceSystemActor.UpdateAll` (HUD refresh) |
+| Keep / empty resources (incl. command points; WAAAGH! for Orks and Dominion for Necrons via `BattleParticipantSystem.GetFaction`) | `ResourceSystem` resource values + `ResourceSystemActor.UpdateAll` (HUD refresh) |
 | Income multipliers (incl. Necron Dominion, `ResourceType` 5) | `ResourceSystem.GrantResource` |
 | Unlimited population | `BattleSlotResources.GetResource` |
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
@@ -119,7 +119,8 @@ verbindet sich automatisch mit dem laufenden Spiel.
 > Nutzung auf eigene Gefahr; kein offizielles Projekt der Entwickler oder Publisher.
 
 **Optionen / Cheats:** unbegrenzte Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte –
-bei Orks stattdessen WAAAGH! auf derselben Taste (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen × (bei Necrons auch Dominion), unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
+bei Orks stattdessen WAAAGH! auf der Taste der Kommandopunkte, bei Necrons im Gefecht Herrschaft (Dominion) auf der Taste
+der Anforderung (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen × (bei Necrons auch Herrschaft), unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
 Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme), sofort bauen / rekrutieren & aufrüsten
 (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×, Spielgeschwindigkeit, **Gegner einfrieren**,
 **Karte aufdecken (kein Nebel des Krieges)**, **schnelles Einnehmen** (auch Neutralisieren).

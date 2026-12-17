@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define SHM_MAGIC   0x34574F44u   /* 'DOW4' */
-#define SHM_VERSION 10u   /* 10: Dominion (Necrons) in the income options and the status */
+#define SHM_VERSION 11u   /* 11: O_LOCKREQ holds Dominion for Necrons (dominionVal) */
 #define SHM_NAME_FMT L"Local\\DoW4Trainer_%lu"
 
 enum Opt {
@@ -26,6 +26,7 @@ struct Shared {
     volatile float    val[O_COUNT];       // value of the option's field
     volatile int32_t  campaignLock;       // requisition to hold on the campaign map, -1 = off
     volatile float    waaaghVal;          // O_LOCKCP as an Ork: WAAAGH! to hold (Orks have it instead of command points)
+    volatile float    dominionVal;        // O_LOCKREQ as a Necron: Dominion to hold (Necrons have it instead of requisition)
     volatile uint32_t cmdWrite;           // ring of one-shot "set resource" commands
     SetResCmd         cmd[16];
     // ---- written by the DLL

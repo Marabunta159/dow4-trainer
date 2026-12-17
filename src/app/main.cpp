@@ -17,8 +17,8 @@
 #include <math.h>
 #include "../shared.h"
 
-#define VERSION_W L"1.2.1"
-#define VERSION_A "1.2.1"
+#define VERSION_W L"1.2.2"
+#define VERSION_A "1.2.2"
 #define GITHUB_USER L"Marabunta159"
 #define REPO_URL L"https://github.com/Marabunta159/dow4-trainer"
 #define IDR_AGENT 101
@@ -73,14 +73,26 @@ static volatile int g_state;               // 0 starting, 1 no game, 2 waiting/i
 static wchar_t g_err[160];
 static bool g_on[O_COUNT];
 static double g_val[O_COUNT];
-// Orks have WAAAGH! where the other factions have command points: the O_LOCKCP row shows and edits the
-// value of the faction that is being played (the agent reports it once a battle runs)
-static const int FACTION_ORK = 2, FACTION_NECRON = 3;   // Necrons: income options also cover Dominion (agent side)
-static bool g_ork;
-static double g_waaagh = 100;
-static bool cpRow(int i) { return OPTS[i].opt == O_LOCKCP; }
-static double& valOf(int i) { return (cpRow(i) && g_ork) ? g_waaagh : g_val[OPTS[i].opt]; }
-static const wchar_t* labelOf(int i) { return (cpRow(i) && g_ork) ? L"WAAAGH! (Orks)" : T(OPTS[i].en, OPTS[i].de); }
+// Some factions have their own resource where the others have a common one: Orks have WAAAGH! instead of command
+// points, Necrons have Dominion instead of requisition. The row of that option then shows and edits the value of
+// the faction that is being played (the agent reports it; between battles the rows keep the last faction).
+static const int FACTION_ORK = 2, FACTION_NECRON = 3;
+struct Alt { int opt, faction; const char* key; double val, lo, hi; const wchar_t* en; const wchar_t* de; };
+enum { ALT_WAAAGH, ALT_DOMINION };
+static Alt ALTS[] = {
+    { O_LOCKCP,  FACTION_ORK,    "lockWaaagh",   100, 0, 9999,  L"WAAAGH! (Orks)",     L"WAAAGH! (Orks)" },
+    { O_LOCKREQ, FACTION_NECRON, "lockDominion", 500, 0, 99999, L"Dominion (Necrons)", L"Herrschaft (Necrons)" },
+};
+static int g_faction = -1;
+static bool g_campaign;                    // campaign map: Num 1 holds requisition there, for every faction
+static Alt* altOf(int i) {
+    for (auto& a : ALTS) if (a.opt == OPTS[i].opt && a.faction == g_faction && !(g_campaign && a.opt == O_LOCKREQ)) return &a;
+    return nullptr;
+}
+static double& valOf(int i) { Alt* a = altOf(i); return a ? a->val : g_val[OPTS[i].opt]; }
+static double loOf(int i) { Alt* a = altOf(i); return a ? a->lo : OPTS[i].lo; }
+static double hiOf(int i) { Alt* a = altOf(i); return a ? a->hi : OPTS[i].hi; }
+static const wchar_t* labelOf(int i) { Alt* a = altOf(i); return a ? T(a->en, a->de) : T(OPTS[i].en, OPTS[i].de); }
 static bool g_hotkeys = true;
 static wchar_t g_note[128];
 static wchar_t g_updTag[32];
@@ -97,12 +109,13 @@ static void loadSettings() {
     wchar_t p[MAX_PATH]; settingsPath(p);
     FILE* f; if (_wfopen_s(&f, p, L"rb") || !f) return;
     char buf[8192]; size_t n = fread(buf, 1, sizeof buf - 1, f); buf[n] = 0; fclose(f);
-    for (auto& o : OPTS) {
-        char k[64]; sprintf_s(k, "\"%s\"", o.key);
-        char* s = strstr(buf, k); if (!s) continue; s = strchr(s + strlen(k), ':'); if (!s) continue;
-        double v = atof(s + 1); if (v >= o.lo && v <= o.hi) g_val[o.opt] = v;
-    }
-    char* w = strstr(buf, "\"lockWaaagh\""); if (w && (w = strchr(w, ':'))) { double v = atof(w + 1); if (v >= 0 && v <= 9999) g_waaagh = v; }
+    auto num = [&](const char* key, double lo, double hi, double* out) {
+        char k[64]; sprintf_s(k, "\"%s\"", key);
+        char* s = strstr(buf, k); if (!s) return; s = strchr(s + strlen(k), ':'); if (!s) return;
+        double v = atof(s + 1); if (v >= lo && v <= hi) *out = v;
+    };
+    for (auto& o : OPTS) num(o.key, o.lo, o.hi, &g_val[o.opt]);
+    for (auto& a : ALTS) num(a.key, a.lo, a.hi, &a.val);
     char* l = strstr(buf, "\"language\""); if (l && strstr(l, "\"de\"") && strstr(l, "\"de\"") - l < 20) g_de = true;
 }
 static void saveSettings() {
@@ -110,7 +123,7 @@ static void saveSettings() {
     FILE* f; if (_wfopen_s(&f, p, L"wb") || !f) return;
     fprintf(f, "{\n");
     for (auto& o : OPTS) if (o.kind != TOGGLE) fprintf(f, " \"%s\": %.*f,\n", o.key, o.dec, g_val[o.opt]);
-    fprintf(f, " \"lockWaaagh\": %.0f,\n", g_waaagh);
+    for (auto& a : ALTS) fprintf(f, " \"%s\": %.0f,\n", a.key, a.val);
     fprintf(f, " \"language\": \"%s\"\n}\n", g_de ? "de" : "en");
     fclose(f);
 }
@@ -121,7 +134,7 @@ static void pushConfig() {                 // copy the window state into shared 
     if (g_sh) {
         for (auto& o : OPTS) { g_sh->val[o.opt] = (float)g_val[o.opt]; g_sh->on[o.opt] = g_on[o.opt]; }
         g_sh->campaignLock = g_on[O_LOCKREQ] ? (int)g_val[O_LOCKREQ] : -1;
-        g_sh->waaaghVal = (float)g_waaagh;
+        g_sh->waaaghVal = (float)ALTS[ALT_WAAAGH].val; g_sh->dominionVal = (float)ALTS[ALT_DOMINION].val;
         g_sh->exeBeat = GetTickCount();
     }
     LeaveCriticalSection(&g_lock);
@@ -321,7 +334,7 @@ static void statusText(wchar_t* out, size_t n, COLORREF* col, bool compact = fal
         const wchar_t* cpL = compact ? T(L"CP", L"KP") : T(L"Command points", L"Kommandopunkte");
         const wchar_t* popL = compact ? T(L"Pop.", L"Bev.") : T(L"Population", L"Bevölkerung");
         if (s->faction == FACTION_ORK) swprintf_s(third, L"WAAAGH! %.0f", (double)s->waaagh);
-        else if (necron) swprintf_s(third, L"Dominion %.0f%s%s %.0f", (double)s->dominion, sep, cpL, (double)s->cp);
+        else if (necron) swprintf_s(third, L"%s %.0f%s%s %.0f", T(L"Dominion", L"Herrschaft"), (double)s->dominion, sep, cpL, (double)s->cp);
         else swprintf_s(third, L"%s %.0f", cpL, (double)s->cp);
         swprintf_s(out, n, T(L"Requisition %.0f%sPower %.0f%s%s%s%s %.0f/%.0f", L"Anforderung %.0f%sEnergie %.0f%s%s%s%s %.0f/%.0f"),
                    (double)s->req, sep, (double)s->pow, sep, third, sep, popL, (double)s->pop, (double)s->popLim);
@@ -421,7 +434,8 @@ static void refreshTexts() {
 static void apply(int i) {
     const Option& o = OPTS[i];
     pushConfig();                                                         // values first: the command below reads them
-    if (o.kind == LOCK && g_on[o.opt]) setRes(o.resType, g_val[o.opt]);   // set once, then keep at least this value (type 6 as an Ork: the agent sets WAAAGH!)
+    // set once, then keep at least this value (an option that follows the faction: the agent sets that faction's resource and value)
+    if (o.kind == LOCK && g_on[o.opt]) setRes(o.resType, g_val[o.opt]);
 }
 static void toggle(int i) {
     if (!IsWindowEnabled(g_rows[i].btn)) return;
@@ -434,7 +448,7 @@ static void readEdit(int i) {
     wchar_t t[32]; GetWindowTextW(g_rows[i].edit, t, 32);
     for (wchar_t* c = t; *c; c++) if (*c == L',') *c = L'.';
     const Option& o = OPTS[i];
-    double v = _wtof(t); if (v < o.lo) v = o.lo; if (v > o.hi) v = o.hi;
+    double v = _wtof(t); if (v < loOf(i)) v = loOf(i); if (v > hiOf(i)) v = hiOf(i);
     double p = pow(10.0, o.dec); v = floor(v * p + 0.5) / p;
     bool changed = v != valOf(i); valOf(i) = v;
     wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
@@ -443,8 +457,8 @@ static void readEdit(int i) {
 static void step(int i, int dir) {
     readEdit(i);
     const Option& o = OPTS[i];
-    double st = o.dec == 0 ? (o.hi >= 999999 ? 1000 : 10) : o.dec == 1 ? 0.5 : 0.1;
-    double v = valOf(i) + dir * st; if (v < o.lo) v = o.lo; if (v > o.hi) v = o.hi;
+    double st = o.dec == 0 ? (hiOf(i) >= 999999 ? 1000 : 10) : o.dec == 1 ? 0.5 : 0.1;
+    double v = valOf(i) + dir * st; if (v < loOf(i)) v = loOf(i); if (v > hiOf(i)) v = hiOf(i);
     valOf(i) = v; wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
     if (g_on[o.opt]) apply(i);
 }
@@ -522,13 +536,14 @@ static LRESULT CALLBACK wndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             static int lastState = -1, lastReady = -1; static uint32_t lastMissing;
             int ready = g_sh ? g_sh->ready : -1; uint32_t miss = g_sh ? g_sh->missing : 0;
             if (g_state != lastState || ready != lastReady || miss != lastMissing) { lastState = g_state; lastReady = ready; lastMissing = miss; refreshTexts(); }
-            int fac = (g_sh && g_sh->ready && g_sh->battle) ? g_sh->faction : -1;      // outside a battle the row keeps the last faction
-            if (fac > 0 && (fac == FACTION_ORK) != g_ork) {
-                for (int i = 0; i < NOPT; i++) if (cpRow(i)) {
-                    if (GetFocus() == g_rows[i].edit) readEdit(i);                       // typed value belongs to the old faction
-                    g_ork = fac == FACTION_ORK;
-                    wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
-                }
+            int fac = (g_sh && g_sh->ready) ? g_sh->faction : -1;                      // unknown between battles: the rows keep the last faction
+            bool camp = g_sh && g_sh->ready && !g_sh->battle && g_sh->campaignReq >= 0 && g_sh->local <= 0;
+            if ((fac > 0 && fac != g_faction) || camp != g_campaign) {
+                for (int i = 0; i < NOPT; i++) if (g_rows[i].edit && GetFocus() == g_rows[i].edit) readEdit(i);   // a typed value belongs to the old assignment
+                if (fac > 0) g_faction = fac;
+                g_campaign = camp;
+                g_note[0] = 0;                                                             // it may name the old assignment
+                for (int i = 0; i < NOPT; i++) if (OPTS[i].kind == LOCK) { wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f); }
                 InvalidateRect(h, nullptr, FALSE);
             }
             RECT sb = { 0, S(g_statusY), S(WIN_W), S(g_statusY + 30) }; InvalidateRect(h, &sb, FALSE);

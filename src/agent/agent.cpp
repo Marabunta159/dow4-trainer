@@ -178,11 +178,17 @@ static int entitySlot(int eid) {
 }
 
 static void (*fRsSet)(void*, int, int, int, float, void*); static void* miRsSet;
-// Orks have WAAAGH! (resource 3) where the other factions have command points (6): O_LOCKCP follows the faction.
-// The game does not cap WAAAGH! (the meter is full at 70, the value keeps growing), so the value is set as given.
-static const int FACTION_ORK = 2;
+// Some factions have their own resource where the others have a common one, and the lock option follows the faction:
+// Orks have WAAAGH! (resource 3) instead of command points (6), Necrons have Dominion (5) instead of requisition (0).
+// Every slot holds every resource, whatever its faction; the game caps neither of the two (limit -1; the WAAAGH!
+// meter is full at 70, the value keeps growing), so the value is set as given.
+static const int FACTION_ORK = 2, FACTION_NECRON = 3;
 static inline bool ork() { return G.faction == FACTION_ORK; }
-// Necrons pay with Dominion (resource 5) next to requisition and power; it arrives through GrantResource like the others.
+static inline bool necron() { return G.faction == FACTION_NECRON; }
+// resource an O_LOCK* option holds for the faction that is being played, and the value to hold there
+static inline int lockType(int type) { return (type == 6 && ork()) ? 3 : (type == 0 && necron()) ? 5 : type; }
+static inline float lockVal(int type, float common) { return (type == 6 && ork()) ? sh->waaaghVal : (type == 0 && necron()) ? sh->dominionVal : common; }
+// Dominion arrives through GrantResource like requisition and power.
 static inline bool currency(int type) { return type == 0 || type == 1 || type == 5; }
 static int (*fGetFaction)(void*, int, void*); static void* miGetFaction;
 static void setResource(int slot, int type, float v) {
@@ -433,14 +439,13 @@ static void hAdvance(void* self, int arg, void* mi) {
         void* me = G.local < MAXSLOT ? G.res[G.local] : nullptr;
         while (sh->cmdRead != sh->cmdWrite) {
             SetResCmd c = sh->cmd[sh->cmdRead % 16]; sh->cmdRead++;
-            if (c.type == 6 && ork()) setResource(G.local, 3, sh->waaaghVal); else setResource(G.local, c.type, c.value);
+            setResource(G.local, lockType(c.type), lockVal(c.type, c.value));
         }
         if (me) {
             if (on(O_INFPOP)) { float lim = getLim(me, 2); if (lim > 0 && getRes(me, 2) < lim) setResource(G.local, 2, lim); }
-            const int lk[2][2] = { {O_LOCKREQ, 0}, {O_LOCKPOW, 1} };
-            for (auto& l : lk) if (on(l[0]) && getRes(me, l[1]) < val(l[0])) setResource(G.local, l[1], val(l[0]));
-            if (on(O_LOCKCP)) {
-                int t = ork() ? 3 : 6; float want = ork() ? sh->waaaghVal : val(O_LOCKCP);
+            const int lk[3][2] = { {O_LOCKREQ, 0}, {O_LOCKPOW, 1}, {O_LOCKCP, 6} };
+            for (auto& l : lk) if (on(l[0])) {
+                int t = lockType(l[1]); float want = lockVal(l[1], val(l[0]));
                 if (getRes(me, t) < want) setResource(G.local, t, want);
             }
         }
@@ -490,7 +495,7 @@ static void setup() {
         hook(g.ptr, (void*)hGrant, &oGrant); hook(r.ptr, (void*)hRsaGet, &oRsaGet);
         fRsSet = (decltype(fRsSet))s.ptr; miRsSet = s.mi; fRsaUpdateAll = (decltype(fRsaUpdateAll))u.ptr; miRsaUpdateAll = u.mi;
     });
-    feature(0, "faction", [&] {      // without it O_LOCKCP holds command points for every faction
+    feature(0, "faction", [&] {      // without it the lock options hold requisition and command points for every faction
         M f = method(kBPS, "GetFaction", 1);
         fGetFaction = (decltype(fGetFaction))f.ptr; miGetFaction = f.mi;
     });
