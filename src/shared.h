@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define SHM_MAGIC   0x34574F44u   /* 'DOW4' */
-#define SHM_VERSION 11u   /* 11: O_LOCKREQ holds Dominion for Necrons (dominionVal) */
+#define SHM_VERSION 12u   /* 12: stratagems can be triggered again while one runs (agent only; replaces a loaded 11) */
 #define SHM_NAME_FMT L"Local\\DoW4Trainer_%lu"
 
 enum Opt {

@@ -27,7 +27,7 @@ running game automatically. GUI in English and German.
 | Num 7 | One-hit kills (enemies) |
 | Num 8 | Damage × *x* |
 | Num 9 | Defense × *x* |
-| Num - | No cooldowns (unit abilities and stratagems) |
+| Num - | No cooldowns (unit abilities and stratagems); stratagems with a single sequence and no unit selection, such as the Necron gravity stratagem, can be triggered again while an earlier use is still running |
 | **Build & research** | |
 | Num 0 | Instant construction |
 | Num . | Instant recruit & upgrades (incl. wargear) |
@@ -71,6 +71,7 @@ renames something, only the affected option is greyed out (the tooltip names wha
 | God mode, one-hit kills, damage/defense | `DamageModel.ApplyDamageMultipliers` |
 | Instant research | `ResearchProgressModel.IncreaseResearchProgress` |
 | No cooldowns | `AbstractAbilityState.EnterCooldown` / `ReduceCooldown` / `RemoveCharge`, stratagem pool |
+| Stratagem again while one runs (part of no cooldowns) | `StratagemSystem.CanExecuteStratagem`, `StratagemActor.SyncWithSimulation`, `Stratagem.Execute` (the running `StratagemSequence` is detached), `StratagemSystem.Plan` |
 | Instant recruit & upgrades | `ProductionSystem` / `UpgradeSystem` progress pools |
 | Instant construction | `StructureSystem.AdvanceState` (structure states) |
 | Game speed | `TimeScaleManager` time scale table |
@@ -121,7 +122,8 @@ verbindet sich automatisch mit dem laufenden Spiel.
 **Optionen / Cheats:** unbegrenzte Anforderung (im Gefecht und auf der Kampagnenkarte), Energie und Kommandopunkte –
 bei Orks stattdessen WAAAGH! auf der Taste der Kommandopunkte, bei Necrons im Gefecht Herrschaft (Dominion) auf der Taste
 der Anforderung (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen × (bei Necrons auch Herrschaft), unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
-Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme), sofort bauen / rekrutieren & aufrüsten
+Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme; einfache Strategeme wie die Schwerkraft der
+Necrons lassen sich erneut auslösen, während ein früherer Einsatz noch läuft), sofort bauen / rekrutieren & aufrüsten
 (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×, Spielgeschwindigkeit, **Gegner einfrieren**,
 **Karte aufdecken (kein Nebel des Krieges)**, **schnelles Einnehmen** (auch Neutralisieren).
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1` schaltet alle Hotkeys an/aus.

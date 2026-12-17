@@ -10,6 +10,7 @@
 #include <math.h>
 #include <unordered_set>
 #include <unordered_map>
+#include <vector>
 #include "../shared.h"
 #include "../../third_party/minhook/include/MinHook.h"
 
@@ -28,8 +29,13 @@ typedef const char* (*t_class_get_name)(void*);
 typedef void* (*t_class_get_methods)(void*, void**);
 typedef const char* (*t_method_get_name)(void*);
 typedef uint32_t (*t_method_get_param_count)(void*);
+typedef void* (*t_object_new)(void*);
+typedef uintptr_t (*t_gchandle_new)(void*, bool);
+typedef void (*t_gchandle_free)(uintptr_t);
+typedef void (*t_gc_wbarrier_set_field)(void*, void**, void*);
 
 static struct {
+    t_object_new object_new; t_gchandle_new gchandle_new; t_gchandle_free gchandle_free; t_gc_wbarrier_set_field gc_wbarrier_set_field;   // optional
     t_domain_get domain_get; t_thread_attach thread_attach; t_domain_get_assemblies domain_get_assemblies;
     t_assembly_get_image assembly_get_image; t_image_get_name image_get_name; t_class_from_name class_from_name;
     t_class_get_method_from_name class_get_method_from_name; t_class_get_field_from_name class_get_field_from_name;
@@ -83,6 +89,13 @@ static M methodPrefix(void* k, const char* prefix, int argc) {
     fail("method not found", prefix);
     return {};
 }
+// every overload with this name and parameter count; returns how many there are
+static int methodsNamed(void* k, const char* name, int argc, M* out, int max) {
+    void* it = nullptr; void* m; int n = 0;
+    while ((m = IL.class_get_methods(k, &it)))
+        if (!strcmp(IL.method_get_name(m), name) && (int)IL.method_get_param_count(m) == argc) { if (n < max) out[n] = { m, *(void**)m }; n++; }
+    return n;
+}
 static int field(void* k, const char* name) {
     void* f = IL.class_get_field_from_name(k, name);
     if (!f) fail("field not found", name);
@@ -123,7 +136,8 @@ static struct {
 static inline bool active() { return !G.mp && G.local > 0; }
 static inline bool isEnemy(int slot) { return slot >= 0 && slot < MAXSLOT && (G.rel[slot] & 8); }   // RelationshipFlags.MayConquer
 static void freezeForget();
-static void resetBattle() { memset(G.res, 0, sizeof G.res); memset(G.rel, 0, sizeof G.rel); G.local = -100; G.faction = -1; G.facSlot = -100; G.rsa = nullptr; freezeForget(); }
+static volatile bool g_stratDrop;           // new battle: the detached stratagem sequences belong to the old one
+static void resetBattle() { memset(G.res, 0, sizeof G.res); memset(G.rel, 0, sizeof G.rel); G.local = -100; G.faction = -1; G.facSlot = -100; G.rsa = nullptr; freezeForget(); g_stratDrop = true; }
 
 // TypedIndexedPool<Id,T>: +0x10 List<T>; List: +0x10 items (array: +0x20 data), +0x18 count
 template<class F> static void poolEach(void* pool, F f) {
@@ -137,8 +151,8 @@ template<class F> static void listEach(void* l, F f) {
 }
 
 // runs f, swallowing access violations (game objects can vanish between ticks)
-template<class F> static void seh(const char* what, F f) {
-    __try { f(); } __except (EXCEPTION_EXECUTE_HANDLER) { logf("%s: exception %08lx", what, GetExceptionCode()); }
+template<class F> static bool seh(const char* what, F f) {
+    __try { f(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { logf("%s: exception %08lx", what, GetExceptionCode()); return false; }
 }
 
 static void hook(void* target, void* detour, void* orig) {
@@ -311,6 +325,116 @@ static void (*oEnterCd)(void*, void*); static void (*oRemoveCharge)(void*, void*
 static void hEnterCd(void* s, void* mi) { oEnterCd(s, mi); seh("ability", [&] { abilityClear(s); }); }
 static void hRemoveCharge(void* s, void* mi) { oRemoveCharge(s, mi); seh("ability", [&] { abilityClear(s); }); }
 static void hReduceCd(void* s, float f, void* mi) { oReduceCd(s, f, mi); seh("ability", [&] { abilityClear(s); }); }
+
+// ============================================================== stratagems: use again while one still runs
+// A stratagem can only be triggered from ReadyToExecute, and it stays Executing through its start delay and
+// until every step of its sequence has run (Necron gravity: 4.5 s + 9.2 s). The cooldown that O_NOCD removes
+// only begins after that. The game keeps one sequence object per stratagem and Execute() restarts it, so just
+// reporting "ready" would cut the running use short. With O_NOCD instead:
+//   - StratagemSystem.CanExecuteStratagem (simulation) and StratagemActor.State (what the HUD reads) say
+//     "ready" while it runs,
+//   - the next Execute() takes the running sequence out of the stratagem and gives it a fresh one; the agent
+//     plans the detached sequence to its end, right after StratagemSystem.Plan.
+// Only for stratagems whose sequence depends on nothing but its own target (a sequence stores its target
+// positions when it starts): a single sequence, no step that selects units and no action that stores its
+// result in the stratagem. The others stay blocked while they run, as before.
+static bool g_stratAgain;                   // all names below were found
+static int oStDelay, oStSeqs, oSqDone, oSqId, oSqIdent, oSqSlot, oSdMulti, oSdSeqs, oSpActs, oSpMulti, oActId, oActState;
+static void* kStratSeq;
+static void* (*fStData)(void*, void*); static void* miStData;
+static void* (*fStSteps)(void*, int, void*); static void* miStSteps;
+static void* (*fGetStrat)(void*, int, void*); static void* miGetStrat;
+static void  (*fSeqCtor)(void*, void*); static void* miSeqCtor;
+static void  (*fSeqSetup)(void*, int, void*, int, void*); static void* miSeqSetup;
+static void  (*fSeqPlan)(void*, void*, int, void*); static void* miSeqPlan;
+struct Detached { uintptr_t handle; void* seq; void* st; int index; float delayLeft, lastDelay; };
+static std::vector<Detached> g_detached;    // simulation thread only
+static volatile LONG g_detachedCount;
+static const int MAX_DETACHED = 32;
+
+static bool stratParallel(void* st) {       // may this stratagem run more than once at a time?
+    void* d = fStData(st, miStData); if (!d || rd<uint8_t>(d, oSdMulti)) return false;
+    void* seqs = rp(d, oSdSeqs); void* live = rp(st, oStSeqs);
+    if (!seqs || rd<int>(seqs, 0x18) != 1 || !live || rd<int>(live, 0x18) != 1) return false;
+    void* steps = rp(rp(seqs, 0x10), 0x20); if (!steps) return false;
+    void* items = rp(steps, 0x10); int n = rd<int>(steps, 0x18); if (!items) return false;
+    for (int i = 0; i < n; i++) {
+        void* sp = rp(items, 0x20 + i * 8); if (!sp || rd<uint8_t>(sp, oSpMulti)) return false;
+        void* acts = rp(sp, oSpActs); int m = acts ? (int)rd<uint32_t>(acts, 0x18) : 0;
+        for (int j = 0; j < m; j++) {
+            void* a = rp(acts, 0x20 + j * 8); if (!a) continue;
+            const char* nm = IL.class_get_name(*(void**)a);
+            if (!strncmp(nm, "QueryModelsInArea", 17) || !strncmp(nm, "SaveStratagemTargetInfo", 23)) return false;
+        }
+    }
+    return true;
+}
+static bool stratRunsAgain(void* st) {      // a running stratagem of the local player that may be triggered again
+    return st && rd<int>(st, oStSlot) == G.local && rd<int>(st, oStState) == 1 /*Executing*/
+        && g_detachedCount < MAX_DETACHED && stratParallel(st);
+}
+
+static bool (*oCanExec)(void*, int, void*);
+static bool canExecAsReady(void* self, int id, void* mi, void* st) {
+    bool ok = false;
+    __try { wr<int>(st, oStState, 0); ok = oCanExec(self, id, mi); }   // the check wants ReadyToExecute; cost and conditions still count
+    __finally { wr<int>(st, oStState, 1); }
+    return ok;
+}
+static bool hCanExec(void* self, int id, void* mi) {
+    void* st = nullptr;
+    if (g_stratAgain && on(O_NOCD) && active()) seh("stratagem check", [&] { void* s = fGetStrat(self, id, miGetStrat); if (stratRunsAgain(s)) st = s; });
+    return st ? canExecAsReady(self, id, mi, st) : oCanExec(self, id, mi);
+}
+static void (*oActSync)(void*, void*);
+static void hActSync(void* self, void* mi) {
+    oActSync(self, mi);
+    if (g_stratAgain && rd<int>(self, oActState) == 1 && on(O_NOCD) && active()) seh("stratagem view", [&] {
+        void* sys = battleSys(mBattleStrat); if (!sys) return;
+        if (stratRunsAgain(fGetStrat(sys, rd<int>(self, oActId), miGetStrat))) wr<int>(self, oActState, 0 /*ReadyToExecute*/);
+    });
+}
+static void stratDetach(void* st) {         // right before Execute() restarts the sequence of a running stratagem
+    if (!stratRunsAgain(st)) return;
+    void* list = rp(st, oStSeqs); void* items = rp(list, 0x10); int n = rd<int>(list, 0x18);
+    for (int i = 0; i < n; i++) {
+        void* seq = rp(items, 0x20 + i * 8);
+        if (!seq || rd<uint8_t>(seq, oSqDone)) continue;
+        void* fresh = IL.object_new(kStratSeq); if (!fresh) return;
+        fSeqCtor(fresh, miSeqCtor);
+        fSeqSetup(fresh, rd<int>(seq, oSqId), rp(seq, oSqIdent), rd<int>(seq, oSqSlot), miSeqSetup);
+        float delay = rd<float>(st, oStDelay);                           // start delay the running use still has
+        g_detached.push_back({ IL.gchandle_new(seq, false), seq, st, i, delay, delay });   // the handle keeps it alive from here on
+        g_detachedCount = (LONG)g_detached.size();
+        IL.gc_wbarrier_set_field(items, (void**)((char*)items + 0x20 + i * 8), fresh);
+    }
+}
+static void (*oStExec0)(void*, void*, bool, void*); static void (*oStExec1)(void*, void*, bool, void*);
+static void hStExec0(void* self, void* target, bool b, void* mi) { if (g_stratAgain && on(O_NOCD) && active()) seh("stratagem again", [&] { stratDetach(self); }); oStExec0(self, target, b, mi); }
+static void hStExec1(void* self, void* target, bool b, void* mi) { if (g_stratAgain && on(O_NOCD) && active()) seh("stratagem again", [&] { stratDetach(self); }); oStExec1(self, target, b, mi); }
+
+static void stratDropDetached() { for (auto& d : g_detached) IL.gchandle_free(d.handle); g_detached.clear(); g_detachedCount = 0; }
+static void stratPlanDetached() {
+    for (size_t k = 0; k < g_detached.size();) {
+        Detached& d = g_detached[k];
+        float cur = rd<float>(d.st, oStDelay);
+        if (d.delayLeft > 0) {                                          // counted down with the delay of the use that followed it
+            if (d.lastDelay > cur) d.delayLeft -= d.lastDelay - cur;
+            d.lastDelay = cur;
+            if (d.delayLeft > 0 && cur > 0) { k++; continue; }
+            d.delayLeft = 0;
+        }
+        fSeqPlan(d.seq, fStSteps(d.st, d.index, miStSteps), d.index, miSeqPlan);
+        if (rd<uint8_t>(d.seq, oSqDone)) { IL.gchandle_free(d.handle); g_detached.erase(g_detached.begin() + k); g_detachedCount = (LONG)g_detached.size(); }
+        else k++;
+    }
+}
+static void (*oStratPlan)(void*, void*);
+static void hStratPlan(void* self, void* mi) {
+    if (g_stratDrop) { g_stratDrop = false; if (!g_detached.empty()) seh("stratagem drop", [] { stratDropDetached(); }); }
+    oStratPlan(self, mi);
+    if (!g_detached.empty() && !seh("stratagem plan", [] { stratPlanDetached(); })) seh("stratagem drop", [] { stratDropDetached(); });   // never retry a sequence that failed
+}
 
 // ============================================================== freeze enemies
 // the game's own switches: AI update per slot, unit behaviour per entity, weapon disable counter
@@ -549,6 +673,32 @@ static void setup() {
         try { hook(method(kAb, "RemoveCharge", 0).ptr, (void*)hRemoveCharge, &oRemoveCharge); } catch (Fail& e) { logf("%s", e.msg); }
         oStPool = pool;
     });
+    feature(0, "stratagems again", [&] {    // part of no cooldowns; without it a stratagem stays blocked while it runs
+        if (!oStPool) fail("needs", "cooldowns");
+        if (!IL.object_new || !IL.gchandle_new || !IL.gchandle_free || !IL.gc_wbarrier_set_field) fail("il2cpp export not found", "object_new / gchandle / gc_wbarrier");
+        void* kSt = klass(BL, "KingArt.BattleLib.Stratagem.Stratagem");
+        void* kSys = klass(BL, "KingArt.BattleLib.Stratagem.StratagemSystem");
+        void* kSq = klass(BL, "KingArt.BattleLib.Stratagem.StratagemSequence");
+        void* kD = klass(BL, "KingArt.BattleLib.Data.StratagemSimulationData");
+        void* kSp = klass(BL, "KingArt.BattleLib.Data.StratagemStepSimulationData");
+        void* kAct = klass(BL, "KingArt.BattleLib.Actors.Stratagem.StratagemActor");
+        int delay = field(kSt, "<CurrentDelay>k__BackingField"), seqs = field(kSt, "Sequences");
+        int done = field(kSq, "_isDone"), sid = field(kSq, "<StratagemId>k__BackingField"), ident = field(kSq, "<Identifier>k__BackingField"), slot = field(kSq, "<BattleSlotId>k__BackingField");
+        int multi = field(kD, "MultiSequenceExecution"), dseqs = field(kD, "Sequences"), acts = field(kSp, "Actions"), smulti = field(kSp, "MultiTargetSelectionIfPossible");
+        int aid = field(kAct, "StratagemId"), astate = field(kAct, "<State>k__BackingField");
+        M data = method(kSt, "get_Data", 0), steps = method(kSt, "GetSteps", 1), get = method(kSys, "GetStratagem", 1);
+        M ctor = method(kSq, ".ctor", 0), setup = method(kSq, "Setup", 3), plan = method(kSq, "Plan", 2);
+        M can = method(kSys, "CanExecuteStratagem", 1), sysPlan = method(kSys, "Plan", 0), sync = method(kAct, "SyncWithSimulation", 0);
+        M ex[2]; if (methodsNamed(kSt, "Execute", 2, ex, 2) != 2) fail("method not found", "Stratagem.Execute (two overloads)");
+        oStDelay = delay; oStSeqs = seqs; oSqDone = done; oSqId = sid; oSqIdent = ident; oSqSlot = slot;
+        oSdMulti = multi; oSdSeqs = dseqs; oSpActs = acts; oSpMulti = smulti; oActId = aid; oActState = astate; kStratSeq = kSq;
+        fStData = (decltype(fStData))data.ptr; miStData = data.mi; fStSteps = (decltype(fStSteps))steps.ptr; miStSteps = steps.mi;
+        fGetStrat = (decltype(fGetStrat))get.ptr; miGetStrat = get.mi; fSeqCtor = (decltype(fSeqCtor))ctor.ptr; miSeqCtor = ctor.mi;
+        fSeqSetup = (decltype(fSeqSetup))setup.ptr; miSeqSetup = setup.mi; fSeqPlan = (decltype(fSeqPlan))plan.ptr; miSeqPlan = plan.mi;
+        hook(can.ptr, (void*)hCanExec, &oCanExec); hook(sync.ptr, (void*)hActSync, &oActSync); hook(sysPlan.ptr, (void*)hStratPlan, &oStratPlan);
+        hook(ex[0].ptr, (void*)hStExec0, &oStExec0); hook(ex[1].ptr, (void*)hStExec1, &oStExec1);
+        g_stratAgain = true;                // the hooks pass everything through until all five are in place
+    });
     feature(BIT(O_FREEZE), "freeze", [&] {
         void* kAI = klass(BL, "KingArt.BattleLib.AI.AISystem");
         M a = method(kBattle, "get_AiSystem", 0), d = method(kAI, "DisableUpdate", 1), e = method(kAI, "EnableUpdate", 1);
@@ -627,6 +777,7 @@ static DWORD WINAPI worker(LPVOID) {
     RES(domain_get); RES(thread_attach); RES(domain_get_assemblies); RES(assembly_get_image); RES(image_get_name);
     RES(class_from_name); RES(class_get_method_from_name); RES(class_get_field_from_name); RES(field_get_offset);
     RES(class_get_nested_types); RES(class_get_name); RES(class_get_methods); RES(method_get_name); RES(method_get_param_count);
+    RES(object_new); RES(gchandle_new); RES(gchandle_free); RES(gc_wbarrier_set_field);
     if (!IL.domain_get || !IL.class_from_name) { logf("IL2CPP API not found"); return 0; }
     while (!IL.domain_get()) Sleep(500);
     for (;;) {                                // assemblies may still be loading right after game start
@@ -647,6 +798,7 @@ static DWORD WINAPI worker(LPVOID) {
     Sleep(1500);
     MH_DisableHook(MH_ALL_HOOKS);
     Sleep(500);                                   // calls already inside a trampoline finish
+    seh("stratagem drop", [] { stratDropDetached(); });   // detached sequences end here; the game frees them
     MH_Uninitialize();
     sh->magic = 0; sh->ready = 0;
     UnmapViewOfFile(sh); CloseHandle(g_map);
