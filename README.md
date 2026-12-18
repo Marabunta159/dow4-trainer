@@ -1,11 +1,11 @@
 # Warhammer 40,000: Dawn of War IV Trainer – 40K DoW4 Cheats
 
 Free single-player **cheat / trainer** for **Warhammer 40,000: Dawn of War IV** (Warhammer 40k Dawn of War 4, DoW4, DoW IV)
-for the campaign and skirmish: unlimited requisition and power, god mode, one-hit kills, instant build, freeze enemies,
-reveal the map (no fog of war), fast capture and more. A tiny 400 KB Windows program with numpad hotkeys; it attaches to the
+for the campaign and skirmish: unlimited requisition and power, god mode, one-hit kills, unit XP multiplier, veteran units,
+instant build, freeze enemies, reveal the map (no fog of war), fast capture and more. A tiny 400 KB Windows program with numpad hotkeys; it attaches to the
 running game automatically. GUI in English and German.
 
-![Dawn of War IV trainer window with all cheat options](docs/screenshot-v1.2.0.png)
+![Dawn of War IV trainer window with all cheat options](docs/screenshot-v1.3.0.png)
 
 **[⬇ Download the latest release](https://github.com/Marabunta159/dow4-trainer/releases/latest)** · *Deutsche Beschreibung weiter unten.*
 
@@ -28,6 +28,9 @@ running game automatically. GUI in English and German.
 | Num 8 | Damage × *x* |
 | Num 9 | Defense × *x* |
 | Num - | No cooldowns (unit abilities and stratagems); stratagems with a single sequence and no unit selection, such as the Necron gravity stratagem, can be triggered again while an earlier use is still running |
+| Ctrl+Num 7 | Unit XP × *x* (own units gain veterancy experience faster) |
+| Ctrl+Num 8 | Veterancy level of new units – own units that spawn while it is on start at this level (1–10, all factions); units already on the map keep theirs |
+| Ctrl+Num 9 | Veterancy level of units on the map – raises every own unit that is below this level (1–10) at once, and units that arrive while it is on |
 | **Build & research** | |
 | Num 0 | Instant construction |
 | Num . | Instant recruit & upgrades (incl. wargear) |
@@ -72,6 +75,9 @@ renames something, only the affected option is greyed out (the tooltip names wha
 | Instant research | `ResearchProgressModel.IncreaseResearchProgress` |
 | No cooldowns | `AbstractAbilityState.EnterCooldown` / `ReduceCooldown` / `RemoveCharge`, stratagem pool |
 | Stratagem again while one runs (part of no cooldowns) | `StratagemSystem.CanExecuteStratagem`, `StratagemActor.SyncWithSimulation`, `Stratagem.Execute` (the running `StratagemSequence` is detached), `StratagemSystem.Plan` |
+| Unit XP | `VeterancySystem.TryGetApplicableDamageForExperience` (the damage that counts as experience) |
+| Veterancy level of new units | `VeterancySystem.DetermineStartingVeterancyLevel` (the game grants and caps the level itself) |
+| Veterancy level of units on the map | `VeterancySystem` model pool + `VeterancySystem.SetToLevel` |
 | Instant recruit & upgrades | `ProductionSystem` / `UpgradeSystem` progress pools |
 | Instant construction | `StructureSystem.AdvanceState` (structure states) |
 | Game speed | `TimeScaleManager` time scale table |
@@ -79,7 +85,7 @@ renames something, only the affected option is greyed out (the tooltip names wha
 | Reveal map | `VisionService.ToggleFogOfWar`, `EntityService.IsVisibleInFogOfWar` |
 | Capture speed | `ConquerSystem.PlanConquering` conquer step |
 | Requisition on the campaign map | `CrusadeGame` → `CrusadesPlayer.Requisition` |
-| Multiplayer guard | `Game._isMultiplayerGame` |
+| Multiplayer guard, reset between battles | `Game._isMultiplayerGame`, `Game.BattleGeneration` (Game object through `TimeScaleManager.get_Game`) |
 
 Project layout:
 
@@ -123,7 +129,10 @@ verbindet sich automatisch mit dem laufenden Spiel.
 bei Orks stattdessen WAAAGH! auf der Taste der Kommandopunkte, bei Necrons im Gefecht Herrschaft (Dominion) auf der Taste
 der Anforderung (aktivieren setzt den eingestellten Wert und hält ihn), Einkommen × (bei Necrons auch Herrschaft), unbegrenzte Bevölkerung, Gottmodus, One-Hit-Kills,
 Schaden ×, Verteidigung ×, keine Abklingzeiten (Fähigkeiten und Strategeme; einfache Strategeme wie die Schwerkraft der
-Necrons lassen sich erneut auslösen, während ein früherer Einsatz noch läuft), sofort bauen / rekrutieren & aufrüsten
+Necrons lassen sich erneut auslösen, während ein früherer Einsatz noch läuft), **Einheiten-XP ×** (eigene Einheiten sammeln
+schneller Erfahrung), **Veteranenstufe neuer Einheiten** (eigene Einheiten erscheinen mit der eingestellten Stufe 1–10, bei
+allen Fraktionen; vorhandene Einheiten behalten ihre Stufe), **Veteranenstufe vorhandener Einheiten** (hebt sofort alle
+eigenen Einheiten, die darunter liegen, auf die eingestellte Stufe), sofort bauen / rekrutieren & aufrüsten
 (inkl. Ausrüstung) / forschen, KI-Ressourcen leeren, KI-Einkommen ×, Spielgeschwindigkeit, **Gegner einfrieren**,
 **Karte aufdecken (kein Nebel des Krieges)**, **schnelles Einnehmen** (auch Neutralisieren).
 Die Hotkeys stehen in der Tabelle oben (Num = Ziffernblock, Ctrl = Strg); `Strg+Umschalt+Pos1` schaltet alle Hotkeys an/aus.

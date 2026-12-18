@@ -3,8 +3,8 @@
 1 RT_MANIFEST "app.manifest"
 101 RCDATA "../../build/agent.dll"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,2,2,0
-PRODUCTVERSION 1,2,2,0
+FILEVERSION 1,3,0,0
+PRODUCTVERSION 1,3,0,0
 FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo"
@@ -13,8 +13,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Dawn of War IV Trainer"
       VALUE "ProductName", "Dawn of War IV Trainer"
-      VALUE "FileVersion", "1.2.2"
-      VALUE "ProductVersion", "1.2.2"
+      VALUE "FileVersion", "1.3.0"
+      VALUE "ProductVersion", "1.3.0"
       VALUE "LegalCopyright", "MIT License, Marabunta159"
       VALUE "OriginalFilename", "DoW4-Trainer.exe"
     END

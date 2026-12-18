@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define SHM_MAGIC   0x34574F44u   /* 'DOW4' */
-#define SHM_VERSION 12u   /* 12: stratagems can be triggered again while one runs (agent only; replaces a loaded 11) */
+#define SHM_VERSION 14u   /* 14: unit XP multiplier, veterancy level of new units and of units on the map (three more options) */
 #define SHM_NAME_FMT L"Local\\DoW4Trainer_%lu"
 
 enum Opt {
@@ -12,6 +12,7 @@ enum Opt {
     O_GOD, O_OHK, O_DMG, O_DEF, O_NOCD,
     O_BUILD, O_PROD, O_RESEARCH,
     O_AIEMPTY, O_AIINCOME, O_SPEED, O_FREEZE, O_REVEAL, O_CAPTURE,
+    O_XP, O_VET, O_VETSET,
     O_COUNT
 };
 

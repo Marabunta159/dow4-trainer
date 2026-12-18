@@ -17,8 +17,8 @@
 #include <math.h>
 #include "../shared.h"
 
-#define VERSION_W L"1.2.2"
-#define VERSION_A "1.2.2"
+#define VERSION_W L"1.3.0"
+#define VERSION_A "1.3.0"
 #define GITHUB_USER L"Marabunta159"
 #define REPO_URL L"https://github.com/Marabunta159/dow4-trainer"
 #define IDR_AGENT 101
@@ -42,6 +42,9 @@ static Option OPTS[] = {
     { O_DMG,      "dmgMult",     L"8", false, VALUE, 3.0, 0.1, 100, 1, 0, L"Damage ×", L"Schaden ×" },
     { O_DEF,      "defMult",     L"9", false, VALUE, 3.0, 1.0, 100, 1, 0, L"Defense ×", L"Verteidigung ×" },
     { O_NOCD,     "noCooldown",  L"-", false, TOGGLE, 0, 0, 0, 0, 0, L"No cooldowns (abilities & stratagems)", L"Keine Abklingzeiten (Fähigkeiten & Strategeme)" },
+    { O_XP,       "xpMult",      L"7", true, VALUE, 5.0, 0.1, 100, 1, 0, L"Unit XP ×", L"Einheiten-XP ×" },
+    { O_VET,      "vetLevel",    L"8", true, VALUE, 10, 1, 10, 0, 0, L"Veterancy level of new units", L"Veteranenstufe neuer Einheiten" },
+    { O_VETSET,   "vetSetLevel", L"9", true, VALUE, 10, 1, 10, 0, 0, L"Veterancy level of units on the map", L"Veteranenstufe vorhandener Einheiten" },
     { O_BUILD,    "instantBuild",    L"0", false, TOGGLE, 0, 0, 0, 0, 0, L"Instant construction", L"Sofort bauen" },
     { O_PROD,     "instantProd",     L".", false, TOGGLE, 0, 0, 0, 0, 0, L"Instant recruit & upgrades", L"Sofort rekrutieren & aufrüsten" },
     { O_RESEARCH, "instantResearch", L"+", false, TOGGLE, 0, 0, 0, 0, 0, L"Instant research", L"Sofort forschen" },
@@ -54,8 +57,8 @@ static Option OPTS[] = {
 };
 static const int NOPT = sizeof OPTS / sizeof OPTS[0];
 static Group GROUPS[] = {
-    { L"Resources", L"Ressourcen", 0, 5 }, { L"Combat", L"Kampf", 5, 5 },
-    { L"Build & research", L"Bauen & Forschen", 10, 3 }, { L"AI, map & game", L"KI, Karte & Spiel", 13, 6 },
+    { L"Resources", L"Ressourcen", 0, 5 }, { L"Combat", L"Kampf", 5, 8 },
+    { L"Build & research", L"Bauen & Forschen", 13, 3 }, { L"AI, map & game", L"KI, Karte & Spiel", 16, 6 },
 };
 static int vkOf(const wchar_t* hk) {
     if (hk[0] >= L'0' && hk[0] <= L'9') return VK_NUMPAD0 + (hk[0] - L'0');
@@ -457,7 +460,7 @@ static void readEdit(int i) {
 static void step(int i, int dir) {
     readEdit(i);
     const Option& o = OPTS[i];
-    double st = o.dec == 0 ? (hiOf(i) >= 999999 ? 1000 : 10) : o.dec == 1 ? 0.5 : 0.1;
+    double st = o.dec == 0 ? (hiOf(i) >= 999999 ? 1000 : hiOf(i) <= 100 ? 1 : 10) : o.dec == 1 ? 0.5 : 0.1;
     double v = valOf(i) + dir * st; if (v < loOf(i)) v = loOf(i); if (v > hiOf(i)) v = hiOf(i);
     valOf(i) = v; wchar_t f[32]; fmtVal(i, f, 32); SetWindowTextW(g_rows[i].edit, f);
     if (g_on[o.opt]) apply(i);

@@ -133,7 +133,12 @@ static struct {
     int faction = -1, facSlot = -100;                       // local player's faction and the slot it was read for
     bool viewDirty; void* rsa;
 } G;
-static inline bool active() { return !G.mp && G.local > 0; }
+// TimeScaleManager.get_Game: the game fills TimeScaleManager._game only when it first asks for it, which may be
+// never in a session. Without the Game object there is no multiplayer guard and no reset between battles, so the
+// agent asks in the game's place and no option runs before the answer is there.
+static void* (*fTsmGetGame)(void*, void*); static void* miTsmGetGame;
+static inline bool gameKnown() { return G.game || !fTsmGetGame; }
+static inline bool active() { return !G.mp && G.local > 0 && gameKnown(); }
 static inline bool isEnemy(int slot) { return slot >= 0 && slot < MAXSLOT && (G.rel[slot] & 8); }   // RelationshipFlags.MayConquer
 static void freezeForget();
 static volatile bool g_stratDrop;           // new battle: the detached stratagem sequences belong to the old one
@@ -229,9 +234,17 @@ static void applySpeed(void* tsm) {
     for (int i = 0; i < n; i++) wr<float>(arr, 0x20 + i * 4, g_tsOrig[i] * want);
     g_tsApplied = want; fSetCurTS(tsm, miSetCurTS);
 }
+static void* askGame(void* tsm) {             // once a second until the game has its Game object
+    static uint32_t asked; static bool failed;
+    uint32_t now = GetTickCount(); if (now - asked < 1000) return nullptr;
+    asked = now;
+    __try { return fTsmGetGame(tsm, miTsmGetGame); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { if (!failed) { failed = true; logf("get_Game: exception %08lx", GetExceptionCode()); } return nullptr; }
+}
 static void hTsmUpdate(void* self, void* mi) {
     seh("main", [&] {
         void* g = rp(self, oTsmGame);
+        if (!g && fTsmGetGame) g = askGame(self);
         G.game = g;
         G.mp = g && rd<uint8_t>(g, oGameMP) != 0;
         if (g) { int64_t gen = rd<int64_t>(g, oGameGen); if (!G.genKnown || gen != G.gen) { if (G.genKnown) resetBattle(); G.gen = gen; G.genKnown = true; } }
@@ -535,6 +548,50 @@ static void hCapture(void* self, int slot, float amount, void* mi) {
     oCapture(self, slot, amount, mi);
 }
 
+// ============================================================== veterancy
+// Every faction uses the same VeterancySystem; a unit's levels come from its own veterancy data.
+// DetermineStartingVeterancyLevel(slot, unit identifier, level from the scenario, entity) is asked once for
+// every unit that spawns. Its caller grants that level through GrantVeterancyAction -> VeterancyModel.SetToLevel,
+// which caps it at the highest level of the unit and applies the buffs of all levels below. The slot is read
+// from the game here: the first units of a battle spawn before the first simulation tick has set G.local.
+static int (*oVetStart)(void*, int, void*, int, int, void*);
+static int hVetStart(void* self, int slot, void* ident, int scenarioLevel, int entityId, void* mi) {
+    int level = oVetStart(self, slot, ident, scenarioLevel, entityId, mi);
+    if (!on(O_VET) || G.mp || !gameKnown()) return level;
+    void* bps = battleSys(mBattleBPS);
+    int local = bps ? fGetLocal(bps, miGetLocal) : -100;
+    int want = (int)(val(O_VET) + 0.5f);
+    return (local > 0 && slot == local && want > level) ? want : level;
+}
+// Units that are already on the map: twice a second the models of the VeterancySystem are walked and every unit
+// of the local player below the wanted level is lifted with VeterancySystem.SetToLevel, the call that
+// GrantVeterancyAction makes. Released models stay in the pool; their unit has no slot any more.
+static M mBattleVet; static int oVetModels, oVmEntity, oVmLevel, oVmConfig, oVcLevels;
+static void (*fVetSet)(void*, int, int, void*); static void* miVetSet;
+static std::vector<int> g_vetLift;          // simulation thread only
+static void tickVeterancy() {
+    void* vs = battleSys(mBattleVet); if (!vs) return;
+    int want = (int)(val(O_VETSET) + 0.5f);
+    g_vetLift.clear();
+    poolEach(rp(vs, oVetModels), [&](void* m) {
+        void* cfg = rp(m, oVmConfig); void* levels = cfg ? rp(cfg, oVcLevels) : nullptr; if (!levels) return;
+        int top = (int)rd<uint32_t>(levels, 0x18);                      // SetToLevel caps at the unit's highest level
+        if (rd<int>(m, oVmLevel) >= (want < top ? want : top)) return;
+        int id = rd<int>(m, oVmEntity);
+        if (entitySlot(id) == G.local) g_vetLift.push_back(id);
+    });
+    for (int id : g_vetLift) fVetSet(vs, id, want, miVetSet);
+}
+// VeterancySystem.Update turns the damage a unit dealt since the last tick into experience:
+// TryGetApplicableDamageForExperience(combat system, unit system, entity, out damage) x the unit's
+// DamageToExperienceMultiplier. The level-up follows in the same update, one level per tick.
+static bool (*oXpDamage)(void*, void*, int, float*, void*);
+static bool hXpDamage(void* combat, void* units, int entityId, float* damage, void* mi) {
+    bool found = oXpDamage(combat, units, entityId, damage, mi);
+    if (found && on(O_XP) && active() && val(O_XP) > 0 && entitySlot(entityId) == G.local) *damage *= val(O_XP);
+    return found;
+}
+
 // ============================================================== campaign map (crusade)
 static void* g_crusade; static int oCgPlayers, oCpReq, oCpId, oCpType;
 static void (*fCgUpdate)(void*, int, void*); static void* miCgUpdate;
@@ -580,6 +637,7 @@ static void hAdvance(void* self, int arg, void* mi) {
         if (on(O_BUILD) && oStructStates) seh("build", [&] { tickConstruction(self); });
         if (on(O_PROD)) seh("prod", [] { tickProduction(); });
         if (on(O_NOCD) && oStPool) seh("stratagem", [] { tickStratagems(); });
+        if (on(O_VETSET) && oVetModels && (G.ticks & 7) == 0) seh("veterancy", [] { tickVeterancy(); });
     }
     if (fAiDisable) seh("freeze", [] { tickFreeze(); });
     oAdvance(self, arg, mi);
@@ -611,6 +669,10 @@ static void setup() {
 
     void* kSS = klass(AC, "Assets.Code.Gameplay.Structures.StructureSystem");
     // ---- optional features
+    feature(0, "game lookup", [&] {  // without it the multiplayer guard and the reset between battles wait for the game to fill _game
+        M g = method(kTSM, "get_Game", 0);
+        fTsmGetGame = (decltype(fTsmGetGame))g.ptr; miTsmGetGame = g.mi;
+    });
     feature(BIT(O_LOCKREQ) | BIT(O_LOCKPOW) | BIT(O_LOCKCP) | BIT(O_AIEMPTY) | BIT(O_INCOME) | BIT(O_AIINCOME), "resources", [&] {
         void* kRS = klass(BL, "KingArt.BattleLib.Resources.ResourceSystem");
         M s = method(kRS, "SetResource", 4); M g = method(kRS, "GrantResource", 7);
@@ -735,6 +797,23 @@ static void setup() {
             M c = method(klass(BL, "KingArt.BattleLib.Conquer.Conquerable"), "IncreaseProgress", 2);
             hook(c.ptr, (void*)hCapture, &oCapture);
         }
+    });
+    feature(BIT(O_VET), "veterancy level", [&] {
+        M d = method(klass(BL, "KingArt.BattleLib.Public.Veterancy.VeterancySystem"), "DetermineStartingVeterancyLevel", 4);
+        hook(d.ptr, (void*)hVetStart, &oVetStart);
+    });
+    feature(BIT(O_VETSET), "veterancy of units", [&] {
+        void* kVS = klass(BL, "KingArt.BattleLib.Public.Veterancy.VeterancySystem");
+        void* kVM = klass(BL, "KingArt.BattleLib.Public.Veterancy.VeterancyModel");
+        M get = method(kBattle, "get_VeterancySystem", 0), set = method(kVS, "SetToLevel", 2);
+        int models = field(kVS, "_models"), entity = field(kVM, "EntityId"), level = field(kVM, "CurrentLevel"), config = field(kVM, "Config");
+        int levels = field(klass(BL, "KingArt.BattleLib.Data.VeterancySimulationData"), "RequiredExperiencePerLevel");
+        mBattleVet = get; fVetSet = (decltype(fVetSet))set.ptr; miVetSet = set.mi;
+        oVmEntity = entity; oVmLevel = level; oVmConfig = config; oVcLevels = levels; oVetModels = models;
+    });
+    feature(BIT(O_XP), "unit xp", [&] {
+        M d = method(klass(BL, "KingArt.BattleLib.Public.Veterancy.VeterancySystem"), "TryGetApplicableDamageForExperience", 4);
+        hook(d.ptr, (void*)hXpDamage, &oXpDamage);
     });
     feature(0, "campaign", [&] {
         void* kCG = klass(CR, "Assets.Code.Crusades.Model.CrusadeGame");
